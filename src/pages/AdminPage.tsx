@@ -4185,8 +4185,10 @@ function RevenueTab({
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
-              <span className="text-xs font-bold text-stone-600">رسوم الشركة المستحقة</span>
-              <span className="font-bold text-stone-900">{formatPrice(snapshot?.totalCompanyFees ?? stats.companyFee)}</span>
+              <span className="text-xs font-bold text-stone-600">
+                رسوم الشركة المستحقة (شهر {new Date().toLocaleDateString('ar-EG', { month: 'long' })})
+              </span>
+              <span className="font-bold text-stone-900">{formatPrice(snapshot?.thisMonthFees ?? 0)}</span>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
               <span className="text-xs font-bold text-stone-600">صافي المحل (قبل المصروفات)</span>
