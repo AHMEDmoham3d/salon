@@ -1872,8 +1872,70 @@ function BookingsTab({
   const occupiedChairsCount = liveChairs.filter((c) => c.occupied).length;
   const freeChairsCount = liveChairs.filter((c) => !c.occupied).length;
 
+  const reminderList = useMemo(() => {
+    const now = Date.now();
+    const horizon = now + 36 * 60 * 60 * 1000;
+    return bookings
+      .filter((b) => {
+        if (b.status !== 'pending' && b.status !== 'confirmed') return false;
+        const t = new Date(b.start_at).getTime();
+        return !Number.isNaN(t) && t >= now && t <= horizon;
+      })
+      .sort((a, b) => new Date(a.start_at).getTime() - new Date(b.start_at).getTime());
+  }, [bookings]);
+
+  const buildReminderLink = (b: Booking): string | null => {
+    const digits = (b.customer_phone || '').replace(/\D/g, '');
+    if (digits.length < 10) return null;
+    const intl = digits.startsWith('20') ? digits : digits.startsWith('0') ? `20${digits.slice(1)}` : digits;
+    const text =
+      `أهلاً ${b.customer_name || ''}، تذكير بموعدك (${b.service_name}) ${formatDateTime(b.start_at)}. ` +
+      `كود الحجز: ${b.booking_code}. لو مش هتقدر تيجي رد علينا عشان نفضّي الميعاد. شكراً.`;
+    return `https://wa.me/${intl}?text=${encodeURIComponent(text)}`;
+  };
+
   return (
     <div className="space-y-5">
+      {reminderList.length > 0 && (
+        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/60 p-4">
+          <h3 className="flex items-center gap-2 text-sm font-extrabold text-emerald-900">
+            <BellRing className="h-4 w-4" />
+            تذكيرات المواعيد القادمة ({reminderList.length})
+          </h3>
+          <p className="mt-1 text-xs text-emerald-800/80">
+            مواعيد الـ 36 ساعة الجاية. اضغط "تذكير واتساب" لفتح رسالة جاهزة تبعتها من واتسابك، وده بيقلل اللي مش بيحضر.
+          </p>
+          <ul className="mt-3 space-y-2">
+            {reminderList.map((b) => {
+              const link = buildReminderLink(b);
+              return (
+                <li
+                  key={b.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-100 bg-white px-3 py-2 text-xs"
+                >
+                  <span className="font-bold text-stone-800">
+                    {b.customer_name || 'عميل'} · {b.service_name}
+                  </span>
+                  <span className="text-stone-500">{formatDateTime(b.start_at)}</span>
+                  {link ? (
+                    <a
+                      href={link}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 font-bold text-white hover:bg-emerald-700"
+                    >
+                      تذكير واتساب
+                    </a>
+                  ) : (
+                    <span className="text-stone-400">لا يوجد رقم</span>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-lg font-extrabold text-stone-900">إدارة حجوزات العملاء والفروع والكراسي</h2>
