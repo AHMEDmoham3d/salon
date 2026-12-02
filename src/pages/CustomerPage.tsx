@@ -130,6 +130,25 @@ async function evaluateCustomerBookingTrust(
   }
 }
 
+type QueueRow = { id: string; branch_id?: string | null; start_at: string; created_at?: string | null };
+
+function computeQueueMap(rows: QueueRow[]): Map<string, number> {
+  const groups = new Map<string, QueueRow[]>();
+  for (const r of rows) {
+    const d = new Date(r.start_at);
+    const key = `${r.branch_id ?? 'none'}|${d.getFullYear()}-${d.getMonth() + 1}-${d.getDate()}`;
+    const g = groups.get(key);
+    if (g) g.push(r);
+    else groups.set(key, [r]);
+  }
+  const map = new Map<string, number>();
+  for (const g of groups.values()) {
+    g.sort((a, b) => (a.created_at ?? '').localeCompare(b.created_at ?? '') || a.id.localeCompare(b.id));
+    g.forEach((r, i) => map.set(r.id, i + 1));
+  }
+  return map;
+}
+
 async function createCustomerBooking(params: {
   shopId: string;
   customer: Customer;
@@ -138,25 +157,26 @@ async function createCustomerBooking(params: {
   startAt: string;
   durationMinutes?: number;
   notes?: string;
+  branchId?: string | null;
+  barberId?: string | null;
 }): Promise<Booking> {
   const durationMinutes = params.durationMinutes ?? 60;
   const endAt = new Date(new Date(params.startAt).getTime() + durationMinutes * 60000).toISOString();
-  const bookingCode = `BK-${Math.floor(100000 + Math.random() * 900000)}`;
 
   const { data, error } = await supabase
     .from('bookings')
     .insert({
       shop_id: params.shopId,
       customer_id: params.customer.id,
-      customer_name: params.customer.name,
-      customer_phone: params.customer.phone ?? null,
       service_name: params.serviceName,
       plan_id: params.planId ?? null,
       start_at: params.startAt,
       end_at: endAt,
       status: 'confirmed',
-      booking_code: bookingCode,
+      duration_minutes: durationMinutes,
       notes: params.notes?.trim() ? params.notes.trim() : null,
+      branch_id: params.branchId ?? null,
+      barber_id: params.barberId ?? null,
     })
     .select('*')
     .single();
@@ -722,6 +742,7 @@ function CustomerBookingSection({
   const [submitting, setSubmitting] = useState(false);
   const [cancellingId, setCancellingId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+  const [queueMap, setQueueMap] = useState<Map<string, number>>(new Map());
 
   const loadBranchesAndBarbers = useCallback(async () => {
     try {
@@ -768,8 +789,25 @@ function CustomerBookingSection({
         evaluateCustomerBookingTrust(shopId, customer.id),
       ]);
       if (bookingsRes.error) throw bookingsRes.error;
-      setBookings((bookingsRes.data ?? []) as CustomerBookingRow[]);
+      const rows = (bookingsRes.data ?? []) as CustomerBookingRow[];
+      setBookings(rows);
       setTrust(trustInfo);
+      if (rows.length > 0) {
+        const times = rows.map((r) => new Date(r.start_at).getTime());
+        const minD = new Date(Math.min(...times));
+        const maxD = new Date(Math.max(...times));
+        minD.setHours(0, 0, 0, 0);
+        maxD.setHours(23, 59, 59, 999);
+        const { data: allRows } = await supabase
+          .from('bookings')
+          .select('id, branch_id, start_at, created_at')
+          .eq('shop_id', shopId)
+          .gte('start_at', minD.toISOString())
+          .lte('start_at', maxD.toISOString());
+        setQueueMap(computeQueueMap((allRows ?? []) as QueueRow[]));
+      } else {
+        setQueueMap(new Map());
+      }
     } catch (e) {
       console.error('Failed loading bookings/trust:', e);
     }
@@ -952,20 +990,29 @@ function CustomerBookingSection({
         startAt: startIso,
         durationMinutes: 60,
         notes,
+        branchId: targetBranchId,
+        barberId: assignedBarberId,
       });
-
-      if (created?.id) {
-        await supabase
-          .from('bookings')
-          .update({
-            branch_id: targetBranchId,
-            barber_id: assignedBarberId,
-          })
-          .eq('id', created.id);
-      }
 
       const assignedBarber = assignedBarberId ? barberMap.get(String(assignedBarberId)) : null;
       const assignedBranch = targetBranchId ? branchMap.get(targetBranchId) : null;
+
+      let queueNo: number | null = null;
+      try {
+        const dayStart = new Date(startIso);
+        dayStart.setHours(0, 0, 0, 0);
+        const dayEnd = new Date(startIso);
+        dayEnd.setHours(23, 59, 59, 999);
+        const { data: dayRows } = await supabase
+          .from('bookings')
+          .select('id, branch_id, start_at, created_at')
+          .eq('shop_id', shopId)
+          .gte('start_at', dayStart.toISOString())
+          .lte('start_at', dayEnd.toISOString());
+        queueNo = computeQueueMap((dayRows ?? []) as QueueRow[]).get(created.id) ?? null;
+      } catch {
+        queueNo = null;
+      }
 
       setNotes('');
       await Promise.all([loadSlots(selectedDate), loadBookingsAndTrust()]);
@@ -982,10 +1029,10 @@ function CustomerBookingSection({
         type: 'ok',
         text:
           created.status === 'confirmed'
-            ? `تم تأكيد حجزك تلقائيًا! رقم حجزك: ${created.booking_code} — الموعد: ${formatDateTime(
+            ? `تم تأكيد حجزك تلقائيًا! رقم دورك: ${queueNo ?? created.booking_code} — الموعد: ${formatDateTime(
                 created.start_at
               )}${placeSummary ? ` (${placeSummary})` : ''}`
-            : `تم إرسال طلب حجزك برقم ${created.booking_code} وهو بانتظار تأكيد المحل${
+            : `تم إرسال طلب حجزك${queueNo ? ` برقم دور ${queueNo}` : ''} وهو بانتظار تأكيد المحل${
                 placeSummary ? ` (${placeSummary})` : ''
               }.`,
       });
@@ -1008,7 +1055,7 @@ function CustomerBookingSection({
       onBookingChanged();
       setFeedback({
         type: 'ok',
-        text: `تم إلغاء الحجز رقم ${booking.booking_code} وإتاحة الموعد لعملاء آخرين.`,
+        text: `تم إلغاء الحجز رقم ${queueMap.get(booking.id) ?? booking.booking_code} وإتاحة الموعد لعملاء آخرين.`,
       });
     } catch (e) {
       setFeedback({
@@ -1352,7 +1399,7 @@ function CustomerBookingSection({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="rounded-lg bg-stone-900 px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
-                          {b.booking_code}
+                          {queueMap.get(b.id) ? `دور ${queueMap.get(b.id)}` : b.booking_code}
                         </span>
                         <span
                           className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${badge.cls}`}
