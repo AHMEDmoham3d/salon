@@ -1555,6 +1555,12 @@ function BookingsTab({
     [barbers]
   );
 
+  const getBookingCustomerName = useCallback(
+    (b: Booking) =>
+      b.customer_name || (b.customer_id ? customerById.get(b.customer_id)?.name : undefined) || 'عميل',
+    [customerById]
+  );
+
   const getBookingBranchLabel = useCallback(
     (b: Booking) => {
       if (b.branch_name) return b.branch_name;
@@ -2079,7 +2085,7 @@ function BookingsTab({
                 {slot.activeBooking ? (
                   <div className="mt-2.5 rounded-lg border border-red-200/80 bg-white p-2.5 text-xs">
                     <p className="font-extrabold text-stone-900">
-                      العميل الحالي: {slot.activeBooking.customer_name || 'عميل'}
+                      العميل الحالي: {getBookingCustomerName(slot.activeBooking)}
                     </p>
                     <p className="mt-0.5 text-[11px] text-stone-600">
                       {slot.activeBooking.service_name} · كود: {slot.activeBooking.booking_code}
@@ -2087,7 +2093,7 @@ function BookingsTab({
                   </div>
                 ) : slot.nextBooking ? (
                   <p className="mt-2.5 text-[11px] font-bold text-stone-600">
-                    الموعد القادم: {slot.nextBooking.customer_name || 'عميل'} ({formatDateTime(slot.nextBooking.start_at)})
+                    الموعد القادم: {getBookingCustomerName(slot.nextBooking)} ({formatDateTime(slot.nextBooking.start_at)})
                   </p>
                 ) : (
                   <p className="mt-2.5 text-[11px] font-bold text-emerald-800">
