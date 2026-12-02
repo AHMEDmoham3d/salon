@@ -483,7 +483,8 @@ export default function CompanyPage({ onLogout }: { onLogout: () => void | Promi
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
+              <img src="/1-ulmi-black.png" alt="ULMI" className="hidden h-9 w-auto sm:block" />
               <button
                 type="button"
                 onClick={() => void onLogout()}
