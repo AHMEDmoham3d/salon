@@ -460,73 +460,73 @@ export default function CompanyPage({ onLogout }: { onLogout: () => void | Promi
 
   return (
     <div className="min-h-screen bg-stone-50 text-stone-900">
-      {/* Header */}
-      <header className="border-b border-stone-200 bg-stone-900 text-stone-50">
-        <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div className="flex items-center gap-3.5">
-              <div className="grid h-12 w-12 place-items-center rounded-xl bg-stone-800 text-amber-400">
+      {/* Header (same look as the shop admin page) */}
+      <div className="animate-fade-in mx-auto max-w-6xl space-y-6 px-4 pt-7 sm:px-6">
+        <header className="card border-stone-200/90 bg-white p-5 sm:p-6">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex min-w-0 items-center gap-4">
+              <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl bg-stone-900 text-white shadow-2xs">
                 <Building2 className="h-6 w-6" />
               </div>
-              <div>
-                <h1 className="font-display text-xl font-extrabold sm:text-2xl">
-                  {COMPANY_NAME} — إدارة الشركة
-                </h1>
-                <p className="text-xs text-stone-400 sm:text-sm">
+              <div className="min-w-0 space-y-1.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h1 className="truncate font-display text-xl font-extrabold text-stone-900 sm:text-2xl">
+                    {COMPANY_NAME} — إدارة الشركة
+                  </h1>
+                  <span className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-[11px] font-bold text-stone-600">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    حساب الشركة
+                  </span>
+                </div>
+                <p className="text-xs text-stone-500 sm:text-sm">
                   {SYSTEM_NAME} — متابعة المحلات والعملاء والرسوم والتقارير
                 </p>
               </div>
             </div>
-
             <div className="flex items-center gap-2.5">
-              <span className="hidden items-center gap-1.5 rounded-xl bg-stone-800 px-3 py-2 text-xs font-bold text-amber-400 sm:inline-flex">
-                <ShieldCheck className="h-4 w-4" />
-                حساب الشركة
-              </span>
               <button
                 type="button"
                 onClick={() => void onLogout()}
-                className="inline-flex items-center gap-2 rounded-xl border border-stone-700 bg-stone-800 px-3.5 py-2 text-xs font-bold text-stone-100 transition hover:bg-stone-700"
+                className="btn-ghost inline-flex items-center gap-2 text-xs"
               >
                 <LogOut className="h-4 w-4" />
                 تسجيل الخروج
               </button>
             </div>
           </div>
+        </header>
 
-          {/* Primary Tabs */}
-          <nav className="mt-6 flex flex-wrap gap-2 border-t border-stone-800 pt-4">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
-                  className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
-                    isActive
-                      ? 'bg-amber-400 text-stone-950'
-                      : 'bg-stone-800 text-stone-300 hover:bg-stone-700 hover:text-white'
-                  }`}
-                >
-                  <Icon className="h-4 w-4" />
-                  <span>{tab.label}</span>
-                  {typeof tab.count === 'number' && (
-                    <span
-                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-extrabold ${
-                        isActive ? 'bg-stone-900 text-amber-300' : 'bg-stone-900 text-stone-400'
-                      }`}
-                    >
-                      {tab.count}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
-      </header>
+        <nav aria-label="أقسام لوحة الشركة" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-stone-200 bg-stone-50/80 p-1.5">
+          {tabs.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`inline-flex shrink-0 items-center gap-2 rounded-xl px-3.5 py-2 text-xs font-bold transition sm:text-sm ${
+                  isActive
+                    ? 'bg-stone-900 text-white shadow-xs'
+                    : 'text-stone-600 hover:bg-white hover:text-stone-900'
+                }`}
+              >
+                <Icon className={`h-4 w-4 ${isActive ? 'text-stone-200' : 'text-stone-500'}`} />
+                <span>{tab.label}</span>
+                {typeof tab.count === 'number' && (
+                  <span
+                    className={`rounded-full px-2 py-0.5 text-[10px] font-extrabold ${
+                      isActive ? 'bg-amber-400 text-stone-950' : 'bg-amber-100 text-amber-800'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-7 sm:px-6">
         {actionMessage && (
