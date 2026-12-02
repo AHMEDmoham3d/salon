@@ -107,9 +107,8 @@ export default function HomePage({ onNavigate }: { onNavigate: (p: Page) => void
               </button>
             </div>
 
-            <div className="mt-10 grid max-w-md grid-cols-3 gap-3">
+            <div className="mt-10 grid max-w-md grid-cols-2 gap-3">
               {[
-                { icon: Users, label: t('home.stat.customers'), value: '+500' },
                 {
                   icon: Scissors,
                   label: t('home.stat.professional'),
@@ -214,17 +213,6 @@ export default function HomePage({ onNavigate }: { onNavigate: (p: Page) => void
                 className="h-full w-full object-cover"
               />
             </div>
-            <div className="absolute -bottom-4 -left-4 hidden rounded-2xl border border-white/15 bg-stone-900/95 p-4 shadow-lg backdrop-blur-xs sm:block">
-              <div className="flex items-center gap-2">
-                <div className="flex">
-                  {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="h-4 w-4 fill-emerald-400 text-emerald-400" />
-                  ))}
-                </div>
-                <span className="font-display text-sm font-extrabold text-white">4.9</span>
-              </div>
-              <p className="mt-1 text-xs text-stone-400">{t('home.rating')}</p>
-            </div>
           </div>
         </div>
       </section>
@@ -316,21 +304,6 @@ export default function HomePage({ onNavigate }: { onNavigate: (p: Page) => void
               {t('home.visitDesc')}
             </p>
             <div className="mt-8 grid gap-4 sm:grid-cols-3">
-              {/* <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
-                <MapPin className="mx-auto h-6 w-6 text-emerald-400" />
-                <p className="mt-2 font-bold">{t('home.address')}</p>
-                <p className="mt-1 text-sm text-stone-400">{t('home.addressVal')}</p>
-              </div> */}
-              {/* <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
-                <Clock className="mx-auto h-6 w-6 text-emerald-400" />
-                <p className="mt-2 font-bold">{t('home.hours')}</p>
-                <p className="mt-1 text-sm text-stone-400">{t('home.hoursVal')}</p>
-              </div> */}
-              {/* <div className="rounded-2xl border border-white/10 bg-white/5 p-5">
-                <Phone className="mx-auto h-6 w-6 text-emerald-400" />
-                <p className="mt-2 font-bold">{t('home.book')}</p>
-                <p className="mt-1 text-sm text-stone-400" dir="ltr">0100 123 4567</p>
-              </div> */}
             </div>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <button

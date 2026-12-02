@@ -14,7 +14,7 @@ const ar: Dict = {
 
   // Home
   'home.badge': 'حلاقة احترافية بنظام اشتراك وولاء',
-  'home.title': 'FORM',
+  'home.title': 'ShaveUp',
   'home.subtitle': 'تجربة حلاقة عصرية متكاملة — باقات اشتراك شهرية، نظام ولاء يكافئ ولاءك، وخدمة احترافية تليق بك. سجّل زياراتك، تابع اشتراكك، واستمتع بمزايا حصرية.',
   'home.customerBtn': 'صفحة العميل',
   'home.adminBtn': 'صفحه المحل',
@@ -36,9 +36,9 @@ const ar: Dict = {
   'home.svc5d': 'حلاقة للأطفال في جو مريح وودود',
   'home.svc6': 'حلاقة سريعة',
   'home.svc6d': 'حلاقة على الطاير لمن يبحث عن السرعة والجودة',
-  'home.whyTag': 'لماذا FORM؟',
+  'home.whyTag': 'لماذا ShaveUp؟',
   'home.whyTitle': 'أكثر من مجرد حلاقة',
-  'home.whyDesc': 'في FORM لا نكتفي بإتقان الحلاقة — نبني علاقة طويلة مع كل عميل. نظام الاشتراكات الشهرية يوفر عليك، ونظام الولاء يكافئ زياراتك المتكررة بخصومات ومزايا حصرية.',
+  'home.whyDesc': 'في ShaveUp لا نكتفي بإتقان الحلاقة — نبني علاقة طويلة مع كل عميل. نظام الاشتراكات الشهرية يوفر عليك، ونظام الولاء يكافئ زياراتك المتكررة بخصومات ومزايا حصرية.',
   'home.feat1': 'باقات اشتراك مرنة',
   'home.feat1d': 'اختر الباقة المناسبة لك — من حلاقة واحدة إلى باقة VIP شهرية',
   'home.feat2': 'نظام ولاء ذكي',
@@ -57,11 +57,9 @@ const ar: Dict = {
   'home.visitUs': 'زورونا اليوم',
   'home.visitDesc': 'احجز موعدك أو تعرف على باقات الاشتراك ونظام الولاء',
   'home.address': 'العنوان',
-  'home.addressVal': 'شارع الجمهورية، وسط البلد',
   'home.hours': 'مواعيد العمل',
-  'home.hoursVal': 'يومياً 10ص - 11م',
   'home.book': 'للحجز',
-  'home.footer': 'FORM © 2026 — جميع الحقوق محفوظة',
+  'home.footer': 'ShaveUp © 2026 — جميع الحقوق محفوظة',
 
   // Customer page
   'cust.title': 'صفحة العميل',
@@ -185,7 +183,7 @@ const en: Dict = {
 
   // Home
   'home.badge': 'Professional barbering with subscription & loyalty',
-  'home.title': 'FORM',
+  'home.title': 'ShaveUp',
   'home.subtitle': 'A complete modern grooming experience — monthly subscription plans, a loyalty system that rewards you, and professional service. Track your visits, monitor your subscription, and enjoy exclusive perks.',
   'home.customerBtn': 'Customer Page',
   'home.adminBtn': 'Admin Panel',
@@ -207,9 +205,9 @@ const en: Dict = {
   'home.svc5d': "Haircuts for kids in a comfortable, friendly atmosphere",
   'home.svc6': 'Quick Cut',
   'home.svc6d': 'Fast cut for those who want speed and quality',
-  'home.whyTag': 'Why FORM?',
+  'home.whyTag': 'Why ShaveUp?',
   'home.whyTitle': 'More Than Just a Haircut',
-  'home.whyDesc': "At FORM we don't just master haircuts — we build long-term relationships. Monthly subscriptions save you money, and our loyalty system rewards your repeat visits with exclusive perks.",
+  'home.whyDesc': "At ShaveUp we don't just master haircuts — we build long-term relationships. Monthly subscriptions save you money, and our loyalty system rewards your repeat visits with exclusive perks.",
   'home.feat1': 'Flexible Subscription Plans',
   'home.feat1d': 'Choose the plan that suits you — from a single cut to a monthly VIP package',
   'home.feat2': 'Smart Loyalty System',
@@ -228,11 +226,9 @@ const en: Dict = {
   'home.visitUs': 'Visit Us Today',
   'home.visitDesc': 'Book your appointment or learn about subscriptions and loyalty',
   'home.address': 'Address',
-  'home.addressVal': 'Tahrir Street, Downtown',
   'home.hours': 'Working Hours',
-  'home.hoursVal': 'Daily 10AM - 11PM',
   'home.book': 'To Book',
-  'home.footer': 'FORM © 2026 — All Rights Reserved',
+  'home.footer': 'ShaveUp © 2026 — All Rights Reserved',
 
   // Customer page
   'cust.title': 'Customer Page',
