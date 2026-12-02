@@ -6,14 +6,16 @@ import HomePage from '@/pages/HomePage';
 import AdminPage from '@/pages/AdminPageWrapper';
 import CustomerPage from '@/pages/CustomerPage';
 import CompanyPage from '@/pages/CompanyPage';
+import ReceiptPage from '@/pages/ReceiptPage';
 import { CompanyAuthGate, CompanyLoginPage } from '@/pages/CompanyAccess';
 import { supabase } from '@/lib/supabase';
 
-type Page = 'home' | 'admin' | 'customer' | 'company' | 'company-login';
+type Page = 'home' | 'admin' | 'customer' | 'company' | 'company-login' | 'receipt';
 
 function parseHash(): Page {
   const h = window.location.hash.replace('#/', '').replace('#', '');
 
+  if (h.startsWith('receipt/')) return 'receipt';
   if (h === 'admin') return 'admin';
   if (h === 'company') return 'company';
   if (h === 'company-login') return 'company-login';
@@ -38,6 +40,15 @@ function App() {
     setPage(p);
     window.scrollTo(0, 0);
   };
+
+  if (page === 'receipt') {
+    const visitId = window.location.hash.replace('#/receipt/', '').split(/[?&]/)[0];
+    return (
+      <I18nProvider>
+        <ReceiptPage visitId={visitId} />
+      </I18nProvider>
+    );
+  }
 
   // Admin, Company and Company Login pages are full-screen.
   if (
