@@ -122,9 +122,7 @@ export function CompanyLoginPage({ onSuccess }: { onSuccess: () => void }) {
       <div className="w-full max-w-md">
         <div className="mb-6 text-center">
           <div className="mb-4 flex items-center justify-center">
-            <span className="font-sans text-3xl font-black tracking-[0.2em] text-slate-900" aria-label="ULMI">
-              ULMI
-            </span>
+            <img src="/1-ulmi-black.png" alt="ULMI" className="h-14 w-auto" />
           </div>
           <h1 className="mt-2 font-display text-2xl font-extrabold text-stone-900">دخول إدارة الشركة</h1>
           <p className="mt-1 text-sm text-stone-600">هذه الصفحة مخصصة لمسؤولي الشركة المعتمدين فقط.</p>
