@@ -286,13 +286,17 @@ async function updateBookingStatus(bookingId: string, status: BookingStatus): Pr
   if (rpcError.code !== 'PGRST202') {
     throw new Error(rpcError.message || 'تعذر تحديث حالة الحجز');
   }
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('bookings')
     .update({ status })
-    .eq('id', bookingId);
+    .eq('id', bookingId)
+    .select('id');
 
   if (error) {
     throw new Error(error.message || 'تعذر تحديث حالة الحجز');
+  }
+  if (!data || data.length === 0) {
+    throw new Error('لم يُحفظ التغيير: صلاحية تعديل الحجوزات غير مفعّلة بعد في قاعدة البيانات.');
   }
 }
 
@@ -311,13 +315,17 @@ async function assignBookingBranchAndBarber(
   if ('branchId' in payload) updateBody.branch_id = payload.branchId || null;
   if ('barberId' in payload) updateBody.barber_id = payload.barberId || null;
 
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('bookings')
     .update(updateBody)
-    .eq('id', bookingId);
+    .eq('id', bookingId)
+    .select('id');
 
   if (error) {
     throw new Error(error.message || 'تعذر تحديث الفرع أو الحلاق/الكرسي للحجز');
+  }
+  if (!data || data.length === 0) {
+    throw new Error('لم يُحفظ التغيير: صلاحية تعديل الحجوزات غير مفعّلة بعد في قاعدة البيانات.');
   }
 }
 
