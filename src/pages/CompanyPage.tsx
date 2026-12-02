@@ -283,6 +283,11 @@ export default function CompanyPage({ onLogout }: { onLogout: () => void | Promi
         };
       });
 
+      // Per-shop fees must come from the same recorded transactions as the top totals.
+      for (const m of Object.values(metricsByShop)) m.calculatedFees = 0;
+      for (const b of feesStats.shopBreakdown) {
+        if (metricsByShop[b.shop.id]) metricsByShop[b.shop.id].calculatedFees = b.fee;
+      }
       setShopMetrics(metricsByShop);
       setCustomers(detailedCustomers);
       setInspectedShopId((prev) => prev || (shopsList[0]?.id ?? ''));
@@ -574,7 +579,7 @@ export default function CompanyPage({ onLogout }: { onLogout: () => void | Promi
               {formatPrice(stats?.thisMonthFees ?? 0)}
             </p>
             <p className="mt-1 text-xs text-stone-500">
-              {stats?.thisMonthVisits ?? 0} زيارة × {formatPrice(COMPANY_FEE_PER_VISIT)}
+              {stats?.thisMonthVisits ?? 0} زيارة هذا الشهر · الرسوم من العمليات المسجلة
             </p>
           </div>
 
