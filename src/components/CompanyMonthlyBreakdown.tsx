@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase, COMPANY_FEE_PER_VISIT } from '@/lib/supabase';
 
 type Row = {
@@ -24,6 +24,11 @@ export default function CompanyMonthlyBreakdown() {
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const [monthFilter, setMonthFilter] = useState('all');
+  const [shopFilter, setShopFilter] = useState('all');
+  const [digits, setDigits] = useState<'ar' | 'en'>('en');
+  const [sortKey, setSortKey] = useState<keyof Row>('month');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
 
   useEffect(() => {
     (async () => {
@@ -108,46 +113,154 @@ export default function CompanyMonthlyBreakdown() {
     })();
   }, []);
 
-  const heads = [
-    'المحل', 'الشهر', 'عملاء جدد', 'زيارات مدفوعة', 'زيارات اشتراك', 'إجمالي الزيارات',
-    'إيراد الزيارات', 'باقات مباعة', 'قيمة الباقات', 'عمليات الرسوم', 'رسوم مسجلة',
-    'رسوم زيارات غير مسجلة', 'رسوم باقات غير مسجلة', 'إجمالي رسوم الشركة',
+  const cols: { key: keyof Row; label: string; money?: boolean }[] = [
+    { key: 'shop', label: 'المحل' },
+    { key: 'month', label: 'الشهر' },
+    { key: 'customers', label: 'عملاء جدد' },
+    { key: 'paid', label: 'زيارات مدفوعة' },
+    { key: 'sub', label: 'زيارات اشتراك' },
+    { key: 'visits', label: 'إجمالي الزيارات' },
+    { key: 'visitRevenue', label: 'إيراد الزيارات', money: true },
+    { key: 'subsSold', label: 'باقات مباعة' },
+    { key: 'subsAmount', label: 'قيمة الباقات', money: true },
+    { key: 'txCount', label: 'عمليات الرسوم' },
+    { key: 'txFees', label: 'رسوم مسجلة', money: true },
+    { key: 'legacyPaidFee', label: 'رسوم زيارات غير مسجلة', money: true },
+    { key: 'legacySubFee', label: 'رسوم باقات غير مسجلة', money: true },
+    { key: 'totalFee', label: 'إجمالي رسوم الشركة', money: true },
   ];
-  const sum = (k: keyof Row) => rows.reduce((a, r) => a + Number(r[k]), 0);
+
+  const nf = useMemo(
+    () => new Intl.NumberFormat(digits === 'ar' ? 'ar-EG' : 'en-US', { maximumFractionDigits: 2 }),
+    [digits]
+  );
+  const monthLabel = (m: string) => {
+    const [y, mo] = m.split('-').map(Number);
+    if (!y || !mo) return m || '-';
+    return new Date(y, mo - 1, 1).toLocaleDateString(digits === 'ar' ? 'ar-EG' : 'ar-EG-u-nu-latn', {
+      month: 'long',
+      year: 'numeric',
+    });
+  };
+
+  const months = useMemo(() => [...new Set(rows.map((r) => r.month))].sort().reverse(), [rows]);
+  const shopNames = useMemo(() => [...new Set(rows.map((r) => r.shop))].sort(), [rows]);
+
+  const shown = useMemo(() => {
+    const f = rows.filter(
+      (r) => (monthFilter === 'all' || r.month === monthFilter) && (shopFilter === 'all' || r.shop === shopFilter)
+    );
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...f].sort((a, b) => {
+      const x = a[sortKey];
+      const y = b[sortKey];
+      return (typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y))) * dir;
+    });
+  }, [rows, monthFilter, shopFilter, sortKey, sortDir]);
+
+  const sum = (k: keyof Row) => shown.reduce((a, r) => a + Number(r[k]), 0);
+
+  const toggleSort = (k: keyof Row) => {
+    if (sortKey === k) setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    else {
+      setSortKey(k);
+      setSortDir('desc');
+    }
+  };
+
+  const exportCsv = () => {
+    const esc = (v: string | number) => `"${String(v).replace(/"/g, '""')}"`;
+    const lines = [cols.map((c) => esc(c.label)).join(',')];
+    for (const r of shown) lines.push(cols.map((c) => esc(r[c.key])).join(','));
+    lines.push(cols.map((c, i) => (i === 0 ? esc('الإجمالي') : i === 1 ? '""' : esc(sum(c.key)))).join(','));
+    const blob = new Blob(['\uFEFF' + lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `تفصيل-رسوم-الشركة-${monthFilter}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
 
   return (
-    <div className="bg-white rounded-2xl border border-gray-200 p-4 mb-6" dir="rtl">
-      <h3 className="font-bold text-lg mb-1">تفصيل شهري لكل محل</h3>
-      <p className="text-xs text-gray-500 mb-3">
-        نفس قاعدة صفحة المحل: الرسوم المسجلة + ١٠ ج لكل زيارة مدفوعة بلا عملية مسجلة + ١٠ ج لكل حلاقة في باقة بلا عملية مسجلة.
-      </p>
-      {loading && <p className="text-sm text-gray-500">جاري التحميل...</p>}
-      {error && <p className="text-sm text-red-600">خطأ في تحميل البيانات: {error}</p>}
+    <div className="card mb-6 p-5" dir="rtl">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h3 className="font-display text-lg font-extrabold text-stone-900">تفصيل شهري لكل محل</h3>
+          <p className="mt-1 text-xs text-stone-500">
+            نفس قاعدة صفحة المحل: الرسوم المسجلة + {nf.format(COMPANY_FEE_PER_VISIT)} ج لكل زيارة مدفوعة بلا عملية مسجلة +{' '}
+            {nf.format(COMPANY_FEE_PER_VISIT)} ج لكل حلاقة في باقة بلا عملية مسجلة. رسوم الحلاقة الواحدة ثابتة: {nf.format(COMPANY_FEE_PER_VISIT)} ج (للعرض فقط).
+          </p>
+        </div>
+        <div className="flex gap-2 print:hidden">
+          <button type="button" onClick={exportCsv} className="btn-ghost text-xs">تصدير CSV</button>
+          <button type="button" onClick={() => window.print()} className="btn-ghost text-xs">طباعة</button>
+        </div>
+      </div>
+
+      <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-stone-50/80 p-2 print:hidden">
+        <span className="px-2 text-xs font-bold text-stone-600">تنظيمات العرض</span>
+        <select value={monthFilter} onChange={(e) => setMonthFilter(e.target.value)} className="input !w-auto !py-1.5 text-xs">
+          <option value="all">كل الأشهر</option>
+          {months.map((m) => (
+            <option key={m} value={m}>{monthLabel(m)}</option>
+          ))}
+        </select>
+        <select value={shopFilter} onChange={(e) => setShopFilter(e.target.value)} className="input !w-auto !py-1.5 text-xs">
+          <option value="all">كل المحلات</option>
+          {shopNames.map((n) => (
+            <option key={n} value={n}>{n}</option>
+          ))}
+        </select>
+        <select value={digits} onChange={(e) => setDigits(e.target.value as 'ar' | 'en')} className="input !w-auto !py-1.5 text-xs">
+          <option value="en">أرقام إنجليزية (1,180)</option>
+          <option value="ar">أرقام عربية (١٬١٨٠)</option>
+        </select>
+      </div>
+
+      {loading && <p className="mt-3 text-sm text-stone-500">جاري التحميل...</p>}
+      {error && <p className="mt-3 text-sm font-bold text-red-600">خطأ في تحميل البيانات: {error}</p>}
       {!loading && !error && (
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm text-center">
+        <div className="mt-3 overflow-x-auto">
+          <table className="min-w-full text-center text-sm">
             <thead>
-              <tr className="bg-gray-50">
-                {heads.map((h) => (
-                  <th key={h} className="px-2 py-2 whitespace-nowrap font-semibold">{h}</th>
+              <tr className="bg-stone-50">
+                {cols.map((c) => (
+                  <th key={c.key} className="whitespace-nowrap px-2 py-2 text-xs font-bold text-stone-600">
+                    <button type="button" onClick={() => toggleSort(c.key)} className="inline-flex items-center gap-1 hover:text-stone-900">
+                      {c.label}
+                      {sortKey === c.key ? (sortDir === 'asc' ? '▲' : '▼') : ''}
+                    </button>
+                  </th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.shop + r.month} className="border-t">
-                  <td className="px-2 py-2 whitespace-nowrap">{r.shop}</td>
-                  <td className="px-2 py-2">{r.month}</td>
-                  <td>{r.customers}</td><td>{r.paid}</td><td>{r.sub}</td><td>{r.visits}</td>
-                  <td>{r.visitRevenue}</td><td>{r.subsSold}</td><td>{r.subsAmount}</td>
-                  <td>{r.txCount}</td><td>{r.txFees}</td><td>{r.legacyPaidFee}</td><td>{r.legacySubFee}</td><td className="font-bold">{r.totalFee}</td>
+              {shown.map((r) => (
+                <tr key={r.shop + r.month} className="border-t border-stone-100">
+                  {cols.map((c) => (
+                    <td
+                      key={c.key}
+                      className={`px-2 py-2 ${c.key === 'shop' || c.key === 'month' ? 'whitespace-nowrap text-stone-800' : 'text-stone-700'} ${c.key === 'totalFee' ? 'font-extrabold text-stone-900' : ''}`}
+                    >
+                      {c.key === 'shop'
+                        ? r.shop
+                        : c.key === 'month'
+                          ? monthLabel(r.month)
+                          : c.money
+                            ? `${nf.format(Number(r[c.key]))} ج`
+                            : nf.format(Number(r[c.key]))}
+                    </td>
+                  ))}
                 </tr>
               ))}
-              <tr className="border-t-2 font-bold bg-gray-50">
-                <td className="px-2 py-2" colSpan={2}>الإجمالي</td>
-                <td>{sum('customers')}</td><td>{sum('paid')}</td><td>{sum('sub')}</td><td>{sum('visits')}</td>
-                <td>{sum('visitRevenue')}</td><td>{sum('subsSold')}</td><td>{sum('subsAmount')}</td>
-                <td>{sum('txCount')}</td><td>{sum('txFees')}</td><td>{sum('legacyPaidFee')}</td><td>{sum('legacySubFee')}</td><td>{sum('totalFee')}</td>
+              <tr className="border-t-2 border-stone-300 bg-stone-50 font-extrabold text-stone-900">
+                <td className="px-2 py-2" colSpan={2}>الإجمالي ({nf.format(shown.length)} صف)</td>
+                {cols.slice(2).map((c) => (
+                  <td key={c.key} className="px-2 py-2">
+                    {c.money ? `${nf.format(sum(c.key))} ج` : nf.format(sum(c.key))}
+                  </td>
+                ))}
               </tr>
             </tbody>
           </table>
