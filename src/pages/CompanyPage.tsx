@@ -21,6 +21,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import Modal from '@/components/Modal';
+import CompanyMonthlyBreakdown from '@/components/CompanyMonthlyBreakdown';
 import {
   getAllShops,
   updateShopStatus,
@@ -886,6 +887,7 @@ export default function CompanyPage({ onLogout }: { onLogout: () => void | Promi
         {/* TAB 3: REPORTS */}
         {activeTab === 'reports' && (
           <section className="space-y-5">
+            <CompanyMonthlyBreakdown />
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h2 className="font-display text-lg font-extrabold text-stone-900">
