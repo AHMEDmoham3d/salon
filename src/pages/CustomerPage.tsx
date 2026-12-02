@@ -3019,6 +3019,10 @@ function CustomerDetail({
           </div>
         )}
       </main>
+      <footer className="flex items-center justify-center gap-2 px-4 pb-24 pt-2 md:pb-8 text-[11px] font-bold text-stone-500">
+        <span>ShaveUp by</span>
+        <img src="/1-ulmi-black.png" alt="ULMI" className="h-5 w-auto" />
+      </footer>
 
       {/* Mobile Bottom Navigation synced with tabs */}
       <nav

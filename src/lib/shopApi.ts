@@ -588,12 +588,28 @@ export async function getCompanyTotalFees(): Promise<{
     paid: boolean;
   }[];
 }> {
-  const [shops, allVisits, allTransactions] =
+  const [shops, allVisits, allTransactions, subsRes] =
     await Promise.all([
       getAllShops(),
       getAllVisits(),
       getAllRecordedPaymentTransactions(),
+      supabase
+        .from('subscriptions')
+        .select('id, shop_id, status, created_at, plan:plans(haircut_count)'),
     ]);
+  const allSubs = (subsRes.data ?? []) as unknown as {
+    id: string;
+    shop_id: string | null;
+    status: string;
+    created_at: string;
+    plan: { haircut_count?: number } | { haircut_count?: number }[] | null;
+  }[];
+  const txVisitIds = new Set<string>();
+  const txSubIds = new Set<string>();
+  for (const t of allTransactions as { visit_id?: string | null; subscription_id?: string | null }[]) {
+    if (t.visit_id) txVisitIds.add(t.visit_id);
+    if (t.subscription_id) txSubIds.add(t.subscription_id);
+  }
 
   const approvedShops = shops.filter(
     (shop) => shop.status === 'approved'
@@ -640,11 +656,32 @@ export async function getCompanyTotalFees(): Promise<{
         isInCurrentMonth(transaction.payment_date, monthStart)
       );
 
-    const fee = getRecordedFee(shopTransactions);
-
-    const thisMonthFee = getRecordedFee(
-      shopThisMonthTransactions
+    // Same rule as the shop page: recorded fees + fees for visits and packages that have no recorded transaction.
+    const legacyPaid = shopVisits.filter(
+      (visit) => visit.payment_type === 'paid' && !txVisitIds.has(visit.id)
     );
+    const legacySubs = allSubs.filter(
+      (s) =>
+        s.shop_id === shop.id &&
+        (s.status === 'active' || s.status === 'expired') &&
+        !txSubIds.has(s.id)
+    );
+    const subFee = (s: (typeof allSubs)[number]) => {
+      const p = Array.isArray(s.plan) ? s.plan[0] : s.plan;
+      return Number(p?.haircut_count ?? 0) * COMPANY_FEE_PER_VISIT;
+    };
+    const fee =
+      getRecordedFee(shopTransactions) +
+      legacyPaid.length * COMPANY_FEE_PER_VISIT +
+      legacySubs.reduce((a, s) => a + subFee(s), 0);
+
+    const thisMonthFee =
+      getRecordedFee(shopThisMonthTransactions) +
+      legacyPaid.filter((x) => isInCurrentMonth(x.visit_date, monthStart)).length *
+        COMPANY_FEE_PER_VISIT +
+      legacySubs
+        .filter((s) => isInCurrentMonth(s.created_at, monthStart))
+        .reduce((a, s) => a + subFee(s), 0);
 
     totalVisits += shopVisits.length;
     thisMonthVisits += shopThisMonthVisits.length;

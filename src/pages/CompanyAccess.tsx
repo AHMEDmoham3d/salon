@@ -118,19 +118,20 @@ export function CompanyLoginPage({ onSuccess }: { onSuccess: () => void }) {
   };
 
   return (
-    <main dir="rtl" className="flex min-h-screen items-center justify-center bg-stone-950 px-4 py-10 text-stone-900">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-stone-200 bg-white shadow-2xl">
-        <div className="bg-gradient-to-br from-stone-900 to-stone-800 px-8 py-8 text-amber-50">
-          <div className="mb-5 grid h-14 w-14 place-items-center rounded-2xl bg-amber-500/15 text-amber-400">
-            <Building2 className="h-7 w-7" />
+    <main dir="rtl" className="flex min-h-screen items-center justify-center bg-stone-50 px-4 py-10">
+      <div className="w-full max-w-md">
+        <div className="mb-6 text-center">
+          <div className="mb-4 flex items-center justify-center">
+            <img src="/1-ulmi-black.png" alt="ULMI" className="h-14 w-auto" />
           </div>
-          <h1 className="text-2xl font-extrabold">دخول إدارة الشركة</h1>
-          <p className="mt-2 text-sm text-stone-300">هذه الصفحة مخصصة لمسؤولي الشركة المعتمدين فقط.</p>
+          <h1 className="mt-2 font-display text-2xl font-extrabold text-stone-900">دخول إدارة الشركة</h1>
+          <p className="mt-1 text-sm text-stone-600">هذه الصفحة مخصصة لمسؤولي الشركة المعتمدين فقط.</p>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5 p-8">
+        <div className="card p-6">
+        <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="company-email" className="mb-2 block text-sm font-bold text-stone-700">البريد الإلكتروني</label>
+            <label htmlFor="company-email" className="label">البريد الإلكتروني</label>
             <input
               id="company-email"
               type="email"
@@ -138,14 +139,14 @@ export function CompanyLoginPage({ onSuccess }: { onSuccess: () => void }) {
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              className="w-full rounded-xl border border-stone-300 px-4 py-3 text-left outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+              className="input"
               placeholder="admin@example.com"
               dir="ltr"
             />
           </div>
 
           <div>
-            <label htmlFor="company-password" className="mb-2 block text-sm font-bold text-stone-700">كلمة المرور</label>
+            <label htmlFor="company-password" className="label">كلمة المرور</label>
             <input
               id="company-password"
               type="password"
@@ -153,7 +154,7 @@ export function CompanyLoginPage({ onSuccess }: { onSuccess: () => void }) {
               required
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              className="w-full rounded-xl border border-stone-300 px-4 py-3 text-left outline-none transition focus:border-amber-500 focus:ring-2 focus:ring-amber-100"
+              className="input"
               placeholder="••••••••"
               dir="ltr"
             />
@@ -168,7 +169,7 @@ export function CompanyLoginPage({ onSuccess }: { onSuccess: () => void }) {
           <button
             type="submit"
             disabled={loading}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 px-5 py-3.5 font-bold text-amber-50 transition hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-60"
+            className="btn-primary w-full"
           >
             {loading ? <Loader2 className="h-5 w-5 animate-spin" /> : <LogIn className="h-5 w-5" />}
             {loading ? 'جارٍ تسجيل الدخول...' : 'تسجيل الدخول'}
@@ -178,6 +179,7 @@ export function CompanyLoginPage({ onSuccess }: { onSuccess: () => void }) {
             <LockKeyhole className="h-3.5 w-3.5" /> دخول آمن لحسابات الشركة المعتمدة
           </p>
         </form>
+        </div>
       </div>
     </main>
   );
