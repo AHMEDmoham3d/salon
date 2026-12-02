@@ -77,6 +77,7 @@ import { enableShopBookingPush, playBookingAlertSound, registerServiceWorker } f
 import { REGULAR_HAIRCUT_PRICE, COMPANY_FEE_PER_VISIT, SYSTEM_NAME, supabase } from '@/lib/supabase';
 import { getShopById } from '@/lib/shopApi';
 import ShopSettingsTab from '@/components/ShopSettingsTab';
+import ReceiptSendList from '@/components/ReceiptSendList';
 
 const BRAND_NAME = 'ULMI';
 const CONTRACT_VERSION = 'v2.0-ulmi';
@@ -1901,6 +1902,8 @@ function BookingsTab({
           </ul>
         </div>
       )}
+
+      <ReceiptSendList shopId={shopId} />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
