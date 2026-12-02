@@ -7,15 +7,17 @@ import AdminPage from '@/pages/AdminPageWrapper';
 import CustomerPage from '@/pages/CustomerPage';
 import CompanyPage from '@/pages/CompanyPage';
 import ReceiptPage from '@/pages/ReceiptPage';
+import ReceiptDemoPage from '@/pages/ReceiptDemoPage';
 import { CompanyAuthGate, CompanyLoginPage } from '@/pages/CompanyAccess';
 import { supabase } from '@/lib/supabase';
 
-type Page = 'home' | 'admin' | 'customer' | 'company' | 'company-login' | 'receipt';
+type Page = 'home' | 'admin' | 'customer' | 'company' | 'company-login' | 'receipt' | 'receipt-demo';
 
 function parseHash(): Page {
   const h = window.location.hash.replace('#/', '').replace('#', '');
 
   if (h.startsWith('receipt/')) return 'receipt';
+  if (h === 'receipt-demo') return 'receipt-demo';
   if (h === 'admin') return 'admin';
   if (h === 'company') return 'company';
   if (h === 'company-login') return 'company-login';
@@ -46,6 +48,14 @@ function App() {
     return (
       <I18nProvider>
         <ReceiptPage visitId={visitId} />
+      </I18nProvider>
+    );
+  }
+
+  if (page === 'receipt-demo') {
+    return (
+      <I18nProvider>
+        <ReceiptDemoPage />
       </I18nProvider>
     );
   }
