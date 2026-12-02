@@ -143,21 +143,18 @@ async function createCustomerBooking(params: {
 }): Promise<Booking> {
   const durationMinutes = params.durationMinutes ?? 60;
   const endAt = new Date(new Date(params.startAt).getTime() + durationMinutes * 60000).toISOString();
-  const bookingCode = `BK-${Math.floor(100000 + Math.random() * 900000)}`;
 
   const { data, error } = await supabase
     .from('bookings')
     .insert({
       shop_id: params.shopId,
       customer_id: params.customer.id,
-      customer_name: params.customer.name,
-      customer_phone: params.customer.phone ?? null,
       service_name: params.serviceName,
       plan_id: params.planId ?? null,
       start_at: params.startAt,
       end_at: endAt,
       status: 'confirmed',
-      booking_code: bookingCode,
+      duration_minutes: durationMinutes,
       notes: params.notes?.trim() ? params.notes.trim() : null,
       branch_id: params.branchId ?? null,
       barber_id: params.barberId ?? null,
@@ -933,35 +930,19 @@ function CustomerBookingSection({
       const targetBranchId = selectedBranchId || branches[0]?.id || null;
       const requestedBarberId = selectedBarberId === 'any' ? null : selectedBarberId;
 
-      const { data: clashData, error: clashErr } = await supabase
-        .from('bookings')
-        .select('id, barber_id, start_at, end_at')
-        .eq('shop_id', shopId)
-        .in('status', ['pending', 'confirmed'])
-        .lt('start_at', endIso)
-        .gt('end_at', startIso);
-      if (clashErr) throw clashErr;
-
-      const startMs = new Date(startIso).getTime();
-      const endMs = new Date(endIso).getTime();
-      const clashes = (clashData ?? []) as { barber_id: string | null; start_at: string; end_at: string }[];
-      const isFree = (barberId: string) =>
-        !clashes.some((bk) => {
-          const sameBarber = bk.barber_id === barberId || (!bk.barber_id && branchBarbers.length === 1);
-          return sameBarber && new Date(bk.start_at).getTime() < endMs && new Date(bk.end_at).getTime() > startMs;
-        });
-
-      let assignedBarberId: string | null = null;
-      if (requestedBarberId) {
-        if (!isFree(requestedBarberId)) {
-          throw new Error('الموعد اكتمل للتو، اختر موعدًا آخر.');
+      const { data: assignedBarberId, error: assignErr } = await supabase.rpc(
+        'assign_available_barber',
+        {
+          p_shop_id: shopId,
+          p_branch_id: targetBranchId,
+          p_barber_id: requestedBarberId,
+          p_start_at: startIso,
+          p_end_at: endIso,
         }
-        assignedBarberId = requestedBarberId;
-      } else {
-        assignedBarberId = branchBarbers.find((b) => isFree(b.id))?.id ?? null;
-        if (!assignedBarberId) {
-          throw new Error('الموعد اكتمل للتو، اختر موعدًا آخر.');
-        }
+      );
+
+      if (assignErr) {
+        throw new Error(assignErr.message || 'الموعد اكتمل للتو، اختر موعدًا آخر.');
       }
 
       const created = await createCustomerBooking({
