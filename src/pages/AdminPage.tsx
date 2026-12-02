@@ -101,6 +101,7 @@ type BarberChairItem = {
   name: string;
   chair_number?: number | string | null;
   chair_name?: string | null;
+  chair_label?: string | null;
   specialty?: string | null;
   is_active?: boolean;
 };
@@ -247,7 +248,7 @@ async function getShopBranchesAndBarbers(shopId: string): Promise<{
 
   try {
     const { data, error } = await supabase
-      .from('branches')
+      .from('shop_branches')
       .select('*')
       .eq('shop_id', cleanId)
       .order('name', { ascending: true });
@@ -277,6 +278,14 @@ async function getShopBranchesAndBarbers(shopId: string): Promise<{
 }
 
 async function updateBookingStatus(bookingId: string, status: BookingStatus): Promise<void> {
+  const { error: rpcError } = await supabase.rpc('set_booking_status', {
+    p_booking_id: bookingId,
+    p_new_status: status,
+  });
+  if (!rpcError) return;
+  if (rpcError.code !== 'PGRST202') {
+    throw new Error(rpcError.message || 'تعذر تحديث حالة الحجز');
+  }
   const { error } = await supabase
     .from('bookings')
     .update({ status })
@@ -300,11 +309,7 @@ async function assignBookingBranchAndBarber(
 ): Promise<void> {
   const updateBody: Record<string, unknown> = {};
   if ('branchId' in payload) updateBody.branch_id = payload.branchId || null;
-  if ('branchName' in payload) updateBody.branch_name = payload.branchName || null;
   if ('barberId' in payload) updateBody.barber_id = payload.barberId || null;
-  if ('barberName' in payload) updateBody.barber_name = payload.barberName || null;
-  if ('chairNumber' in payload) updateBody.chair_number = payload.chairNumber ?? null;
-  if ('chairName' in payload) updateBody.chair_name = payload.chairName || null;
 
   const { error } = await supabase
     .from('bookings')
@@ -820,6 +825,9 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
   const cleanShopId = useMemo(() => normalizeShopId(shopId), [shopId]);
   const [tab, setTab] = useState<Tab>('overview');
   const [customers, setCustomers] = useState<Customer[]>([]);
+  const customersRef = useRef<Customer[]>([]);
+  const branchesRef = useRef<BranchItem[]>([]);
+  const barbersRef = useRef<BarberChairItem[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [branches, setBranches] = useState<BranchItem[]>([]);
   const [barbers, setBarbers] = useState<BarberChairItem[]>([]);
@@ -869,6 +877,8 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
       setBookings(list);
       setBranches(meta.branches);
       setBarbers(meta.barbers);
+      branchesRef.current = meta.branches;
+      barbersRef.current = meta.barbers;
       if (!bookingsHydratedRef.current) {
         knownBookingIdsRef.current = new Set(list.map((b) => b.id));
         bookingsHydratedRef.current = true;
@@ -910,16 +920,24 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
             if (id) knownBookingIdsRef.current.add(id);
 
             playBookingAlertSound();
-            const chairVal = row.chair_name ? String(row.chair_name) : row.chair_number ? `كرسي ${String(row.chair_number)}` : null;
+            const cust = row.customer_id
+              ? customersRef.current.find((c) => c.id === String(row.customer_id))
+              : undefined;
+            const br = row.branch_id
+              ? branchesRef.current.find((x) => x.id === String(row.branch_id))
+              : undefined;
+            const ba = row.barber_id
+              ? barbersRef.current.find((x) => x.id === String(row.barber_id))
+              : undefined;
             setLiveAlert({
               id: id || String(Date.now()),
               bookingCode: String(row.booking_code ?? 'BK-NEW'),
-              customerName: String(row.customer_name ?? 'عميل'),
-              customerPhone: row.customer_phone ? String(row.customer_phone) : null,
+              customerName: cust?.name ?? 'عميل',
+              customerPhone: cust?.phone ?? null,
               serviceName: String(row.service_name ?? 'حلاقة'),
-              branchName: row.branch_name ? String(row.branch_name) : null,
-              barberName: row.barber_name ? String(row.barber_name) : null,
-              chairLabel: chairVal,
+              branchName: br?.name ?? null,
+              barberName: ba?.name ?? null,
+              chairLabel: ba?.chair_label ?? null,
               startAt: String(row.start_at ?? new Date().toISOString()),
               status: String(row.status ?? 'pending'),
             });
@@ -932,6 +950,13 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
       void supabase.removeChannel(channel);
     };
   }, [cleanShopId, loadBookings]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      void loadBookings();
+    }, 20000);
+    return () => window.clearInterval(timer);
+  }, [loadBookings]);
 
   const handleEnablePush = async () => {
     setEnablingPush(true);
@@ -1027,6 +1052,7 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
         ? await searchShopCustomersByName(cleanShopId, search.trim())
         : await getShopCustomers(cleanShopId);
       setCustomers(list);
+      customersRef.current = list;
     } catch {
       setCustomers([]);
     } finally {
@@ -1547,6 +1573,7 @@ function BookingsTab({
       }
       if (b.barber_id) {
         const ba = barberById.get(b.barber_id);
+        if (ba?.chair_label) return ba.chair_label;
         if (ba?.chair_name) return ba.chair_name;
         if (ba?.chair_number !== undefined && ba?.chair_number !== null && String(ba.chair_number).trim() !== '') {
           return `كرسي ${ba.chair_number}`;
@@ -1572,7 +1599,7 @@ function BookingsTab({
   const barberOptions = useMemo(() => {
     const map = new Map<string, { id: string; name: string; branchId: string; chairLabel: string }>();
     for (const ba of barbers) {
-      const ch = ba.chair_name || (ba.chair_number ? `كرسي ${ba.chair_number}` : 'كرسي');
+      const ch = ba.chair_label || ba.chair_name || (ba.chair_number ? `كرسي ${ba.chair_number}` : 'كرسي');
       map.set(ba.id, {
         id: ba.id,
         name: ba.name,
@@ -1629,7 +1656,7 @@ function BookingsTab({
     for (const ba of barbers) {
       const bId = ba.branch_id || (branches[0]?.id ?? 'main');
       const bName = branchById.get(bId)?.name || branches[0]?.name || 'الفرع الرئيسي';
-      const chLabel = ba.chair_name || (ba.chair_number ? `كرسي ${ba.chair_number}` : 'كرسي');
+      const chLabel = ba.chair_label || ba.chair_name || (ba.chair_number ? `كرسي ${ba.chair_number}` : 'كرسي');
       ensureSlot(bId, bName, ba.id, ba.name, chLabel);
     }
 
@@ -1715,7 +1742,7 @@ function BookingsTab({
     });
   }, [bookings, statusFilter, branchFilter, barberFilter, occupancyFilter, getBookingBranchLabel, getBookingBarberLabel]);
 
-  const handleStatusChange = async (booking: Booking, nextStatus: 'confirmed' | 'cancelled' | 'no_show') => {
+  const handleStatusChange = async (booking: Booking, nextStatus: 'confirmed' | 'cancelled' | 'no_show' | 'completed') => {
     if (!isContractSigned) {
       onRequireContract();
       return;
@@ -2169,6 +2196,16 @@ function BookingsTab({
                       <button
                         type="button"
                         disabled={isBusy}
+                        onClick={() => void handleStatusChange(b, 'completed')}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-700 px-3 py-2 text-xs font-bold text-white transition hover:bg-emerald-800 disabled:opacity-50"
+                      >
+                        {isBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <UserCheck className="h-3.5 w-3.5" />}
+                        حضر
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={isBusy}
                         onClick={() => openCompleteModal(b)}
                         className="inline-flex items-center gap-1.5 rounded-xl bg-stone-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-stone-800 disabled:opacity-50"
                       >
@@ -2206,7 +2243,7 @@ function BookingsTab({
       <Modal
         open={!!assignTarget}
         onClose={() => setAssignTarget(null)}
-        title={`تعيين الفرع والحلاق / الكرسي — ${assignTarget?.booking_code ?? ''}`}
+        title={`تعيين الفرع والحلاق — ${assignTarget?.booking_code ?? ''}`}
         maxWidth="max-w-md"
       >
         {assignTarget && (
@@ -2248,16 +2285,6 @@ function BookingsTab({
                   </option>
                 ))}
               </select>
-            </div>
-
-            <div>
-              <label className="label">اسم أو رقم الكرسي</label>
-              <input
-                value={assignChairLabel}
-                onChange={(e) => setAssignChairLabel(e.target.value)}
-                className="input"
-                placeholder="مثال: كرسي 1 أو الكرسي VIP"
-              />
             </div>
 
             <div className="flex gap-3 pt-1">
