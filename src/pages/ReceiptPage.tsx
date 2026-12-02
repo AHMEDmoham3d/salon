@@ -47,12 +47,20 @@ function nextTarget(n: number): { target: number; label: string; base: number } 
 
 const money = (n: number) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(n)} ج`;
 
-export default function ReceiptPage({ visitId }: { visitId: string }) {
+export default function ReceiptPage({ visitId: initialId }: { visitId: string }) {
+  const [visitId, setVisitId] = useState(initialId);
+  useEffect(() => {
+    const onHash = () => setVisitId(window.location.hash.replace('#/receipt/', '').split(/[?&]/)[0]);
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
   const [data, setData] = useState<Receipt | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    setLoading(true);
+    setError('');
     (async () => {
       try {
         const { data: v, error: ve } = await supabase
