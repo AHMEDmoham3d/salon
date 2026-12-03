@@ -48,9 +48,21 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const secret = Deno.env.get('SHOP_SESSION_SECRET');
     if (!secret || secret.length < 32) return reply({ ok: false, error: 'server config' }, 500);
-    const owner = typeof body.sessionToken === 'string' ? await verifyOwnerToken(body.sessionToken.trim(), secret) : null;
-    if (!owner) return reply({ ok: false, error: 'unauthorized' }, 401);
     const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+    const rawToken = typeof body.sessionToken === 'string' ? body.sessionToken.trim() : '';
+    let owner = rawToken ? await verifyOwnerToken(rawToken, secret) : null;
+    if (!owner && rawToken) {
+      // fallback: opaque session token issued by shop-admin-login (only its sha256 hash is stored)
+      try {
+        const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(rawToken));
+        const tokenHash = Array.from(new Uint8Array(digest)).map((b) => b.toString(16).padStart(2, '0')).join('');
+        const { data: sess } = await db.from('shop_admin_sessions').select('admin_id, shop_id, expires_at').eq('token_hash', tokenHash).maybeSingle();
+        if (sess && new Date(String(sess.expires_at)).getTime() > Date.now()) owner = { shopId: String(sess.shop_id), adminId: String(sess.admin_id) };
+        if (!sess) console.error('owner-auth: legacy token not found');
+      } catch (e) { console.error('owner-auth: legacy token lookup failed', String(e)); }
+    }
+    if (!owner) { console.error('owner-auth: token missing or failed verification', rawToken ? `len=${rawToken.length} parts=${rawToken.split('.').length}` : 'no token'); return reply({ ok: false, error: 'unauthorized' }, 401); }
+    if (!owner) return reply({ ok: false, error: 'unauthorized' }, 401);
     // the token must belong to a real admin of that shop
     const { data: admin } = await db.from('shop_admins').select('id').eq('id', owner.adminId).eq('shop_id', owner.shopId).maybeSingle();
     if (!admin) return reply({ ok: false, error: 'unauthorized' }, 401);
