@@ -28,22 +28,31 @@ Deno.serve(async (req) => {
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
     const { data: subs } = await db.from('customer_push_subscriptions').select('id, endpoint, p256dh, auth').eq('shop_id', claimed.shop_id);
     const payload = JSON.stringify({
-      title: `عرض جديد: ${claimed.title}`,
+      title: `ShaveUp | عرض جديد: ${claimed.title}`,
       body: claimed.details || (claimed.price_after ? `بسعر ${claimed.price_after} ج.م` : 'افتح التطبيق لتشوف العرض'),
       icon: '/icon-192.png',
       data: { url: '/#/customer' },
     });
     let sent = 0;
+    const results: { host: string; status?: number; error?: string }[] = [];
     for (const s of subs ?? []) {
+      const host = new URL(s.endpoint).host;
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);
+        // high urgency + short TTL so Android (Doze) delivers right away instead of batching
+        const r = await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          payload,
+          { urgency: 'high', TTL: 3600 },
+        );
         sent++;
+        results.push({ host, status: r.statusCode });
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
+        results.push({ host, status: code, error: String((e as Error).message ?? e).slice(0, 120) });
         if (code === 404 || code === 410) await db.from('customer_push_subscriptions').delete().eq('id', s.id);
       }
     }
-    return new Response(JSON.stringify({ ok: true, sent }), { headers: { ...cors, 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ ok: true, sent, results }), { headers: { ...cors, 'Content-Type': 'application/json' } });
   } catch (e) {
     return new Response(JSON.stringify({ ok: false, error: String(e) }), { status: 500, headers: { ...cors, 'Content-Type': 'application/json' } });
   }
