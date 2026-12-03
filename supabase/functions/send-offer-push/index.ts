@@ -28,7 +28,7 @@ Deno.serve(async (req) => {
     webpush.setVapidDetails(Deno.env.get('VAPID_SUBJECT')!, Deno.env.get('VAPID_PUBLIC_KEY')!, Deno.env.get('VAPID_PRIVATE_KEY')!);
     const { data: subs } = await db.from('customer_push_subscriptions').select('id, endpoint, p256dh, auth').eq('shop_id', claimed.shop_id);
     const payload = JSON.stringify({
-      title: `عرض جديد: ${claimed.title}`,
+      title: `ShaveUp | عرض جديد: ${claimed.title}`,
       body: claimed.details || (claimed.price_after ? `بسعر ${claimed.price_after} ج.م` : 'افتح التطبيق لتشوف العرض'),
       icon: '/icon-192.png',
       data: { url: '/#/customer' },
