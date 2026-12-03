@@ -830,6 +830,26 @@ function adminBookingStatusMeta(status: Booking['status']): { label: string; cls
   }
 }
 
+/**
+ * Local calendar key (YYYY-MM-DD) for a date or timestamp.
+ * The dashboard day must follow the shop's local timezone, not UTC: an
+ * 01:00 Cairo visit belongs to today, not to the previous UTC day.
+ */
+function localDateKey(value: Date | string): string {
+  const date = typeof value === 'string' ? new Date(value) : value;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+/** ISO timestamp of local midnight today, used as a query lower bound. */
+function startOfLocalDayIso(): string {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  return start.toISOString();
+}
+
 export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout: () => void }) {
   const cleanShopId = useMemo(() => normalizeShopId(shopId), [shopId]);
   const [tab, setTab] = useState<Tab>('overview');
@@ -2417,7 +2437,7 @@ function AddExpenseModal({
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('مستلزمات تشغيل');
   const [amount, setAmount] = useState<string>('');
-  const [expenseDate, setExpenseDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [expenseDate, setExpenseDate] = useState<string>(() => localDateKey(new Date()));
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState('');
@@ -2427,7 +2447,7 @@ function AddExpenseModal({
     setTitle('');
     setCategory('مستلزمات تشغيل');
     setAmount('');
-    setExpenseDate(new Date().toISOString().slice(0, 10));
+    setExpenseDate(localDateKey(new Date()));
     setNotes('');
     setErr('');
   }, [open]);
@@ -2904,7 +2924,7 @@ function Overview({
           }
         }
 
-        const today = new Date().toISOString().slice(0, 10);
+        const today = localDateKey(new Date());
         let activeSubs = 0;
         let expiringSoon = 0;
         for (const subscription of latestByCustomer.values()) {
@@ -3218,8 +3238,8 @@ function VisitsTab({
   const loadRows = useCallback(async () => {
     setLoading(true);
     try {
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const { subscriptions, visits } = await getShopActivityData(customers, { visitsSince: todayStr, shopId });
+      const todayStr = localDateKey(new Date());
+      const { subscriptions, visits } = await getShopActivityData(customers, { visitsSince: startOfLocalDayIso(), shopId });
       const latestByCustomer = new Map<string, Subscription>();
       for (const subscription of subscriptions) {
         if (!latestByCustomer.has(subscription.customer_id)) {
@@ -3229,7 +3249,7 @@ function VisitsTab({
 
       const visitByCustomer = new Map<string, Visit>();
       for (const visit of visits) {
-        if (!visitByCustomer.has(visit.customer_id) && visit.visit_date.slice(0, 10) === todayStr) {
+        if (!visitByCustomer.has(visit.customer_id) && localDateKey(visit.visit_date) === todayStr) {
           visitByCustomer.set(visit.customer_id, visit);
         }
       }
@@ -3531,7 +3551,7 @@ function SubscriptionsTab({
           }
         }
 
-        const todayString = new Date().toISOString().slice(0, 10);
+        const todayString = localDateKey(new Date());
         const today = new Date(`${todayString}T00:00:00Z`);
         const activeRows: SubscriberRow[] = [];
         const alertRows: SubscriptionAlert[] = [];
@@ -3890,7 +3910,7 @@ function RevenueTab({
     return transactions.filter((transaction) => {
       const customerName = transaction.customer_id ? customerNames.get(transaction.customer_id) ?? '' : '';
       const searchMatch = !customerFilter.trim() || customerName.toLowerCase().includes(customerFilter.trim().toLowerCase());
-      const date = transaction.payment_date.slice(0, 10);
+      const date = localDateKey(transaction.payment_date);
       const fromMatch = !dateFrom || date >= dateFrom;
       const toMatch = !dateTo || date <= dateTo;
       const methodMatch = methodFilter === 'all' || transaction.payment_method === methodFilter;
