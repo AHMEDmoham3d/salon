@@ -3154,17 +3154,6 @@ function OffersSection({ shopId, customerId }: { shopId: string; customerId: str
           {toast.price_after ? <p className="mt-1 text-sm font-bold text-emerald-700">{toast.price_after} ج.م</p> : null}
         </div>
       )}
-      {offers.map((o) => (
-        <div key={o.id} className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
-          <p className="text-base font-extrabold text-stone-900">🎉 {o.title}</p>
-          {o.details && <p className="mt-1 text-sm text-stone-700">{o.details}</p>}
-          <p className="mt-2 text-sm font-bold text-stone-900">
-            {o.price_before ? <span className="text-stone-400 line-through">{o.price_before}</span> : null}{' '}
-            {o.price_after ? `${o.price_after} ج.م` : ''}
-          </p>
-          {o.expires_at && <p className="mt-1 text-[11px] text-stone-500">ينتهي: {new Date(o.expires_at).toLocaleString('ar-EG')}</p>}
-        </div>
-      ))}
       {!pushOn && (
         <div className="rounded-2xl border-2 border-emerald-500 bg-gradient-to-l from-emerald-600 to-emerald-500 p-4 text-white shadow-lg">
           <p className="text-base font-extrabold">🔔 وصلك كل عرض جديد على موبايلك</p>
@@ -3185,6 +3174,17 @@ function OffersSection({ shopId, customerId }: { shopId: string; customerId: str
           </button>
         </div>
       )}
+      {offers.map((o) => (
+        <div key={o.id} className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
+          <p className="text-base font-extrabold text-stone-900">🎉 {o.title}</p>
+          {o.details && <p className="mt-1 text-sm text-stone-700">{o.details}</p>}
+          <p className="mt-2 text-sm font-bold text-stone-900">
+            {o.price_before ? <span className="text-stone-400 line-through">{o.price_before}</span> : null}{' '}
+            {o.price_after ? `${o.price_after} ج.م` : ''}
+          </p>
+          {o.expires_at && <p className="mt-1 text-[11px] text-stone-500">ينتهي: {new Date(o.expires_at).toLocaleString('ar-EG')}</p>}
+        </div>
+      ))}
       {msg && <p className="text-xs font-bold text-stone-700">{msg}</p>}
     </section>
   );
