@@ -62,7 +62,6 @@ Deno.serve(async (req) => {
       } catch (e) { console.error('owner-auth: legacy token lookup failed', String(e)); }
     }
     if (!owner) { console.error('owner-auth: token missing or failed verification', rawToken ? `len=${rawToken.length} parts=${rawToken.split('.').length}` : 'no token'); return reply({ ok: false, error: 'unauthorized' }, 401); }
-    if (!owner) return reply({ ok: false, error: 'unauthorized' }, 401);
     // the token must belong to a real admin of that shop
     const { data: admin } = await db.from('shop_admins').select('id').eq('id', owner.adminId).eq('shop_id', owner.shopId).maybeSingle();
     if (!admin) return reply({ ok: false, error: 'unauthorized' }, 401);
