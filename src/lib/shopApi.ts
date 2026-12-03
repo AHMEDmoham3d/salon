@@ -93,7 +93,7 @@ export type ShopRegistration = {
 
 export async function registerShop(
   data: ShopRegistration
-): Promise<{ shop: Shop; admin: ShopAdmin }> {
+): Promise<{ shop: Shop }> {
   const { data: shop, error: sErr } = await supabase
     .from('shops')
     .insert({
@@ -115,7 +115,10 @@ export async function registerShop(
 
   if (sErr) throw sErr;
 
-  const { data: admin, error: aErr } = await supabase
+  // Public (anon) reads of shop_admins are closed, so the insert must not ask
+  // for the row back. The admin row is read later through shop-admin-verify
+  // with the owner's session token.
+  const { error: aErr } = await supabase
     .from('shop_admins')
     .insert({
       shop_id: shop.id,
@@ -123,13 +126,11 @@ export async function registerShop(
       phone: data.admin_phone.trim(),
       email: data.admin_email.trim().toLowerCase(),
       national_id: data.admin_national_id.trim(),
-    })
-    .select()
-    .single();
+    });
 
   if (aErr) throw aErr;
 
-  return { shop, admin };
+  return { shop };
 }
 
 /* ---------- Admin login (server-side lookup + session) ---------- */
