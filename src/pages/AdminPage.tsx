@@ -77,11 +77,12 @@ import { enableShopBookingPush, playBookingAlertSound, registerServiceWorker } f
 import { REGULAR_HAIRCUT_PRICE, COMPANY_FEE_PER_VISIT, SYSTEM_NAME, supabase } from '@/lib/supabase';
 import { getShopById } from '@/lib/shopApi';
 import ShopSettingsTab from '@/components/ShopSettingsTab';
+import { listOffers, createOfferAndPush, endOffer, isOfferLive, type Offer } from '@/lib/offers';
 
 const BRAND_NAME = 'ULMI';
 const CONTRACT_VERSION = 'v2.0-ulmi';
 
-type Tab = 'overview' | 'bookings' | 'customers' | 'visits' | 'subscriptions' | 'revenue' | 'settings';
+type Tab = 'overview' | 'offers' | 'bookings' | 'customers' | 'visits' | 'subscriptions' | 'revenue' | 'settings';
 type PaymentMethod = 'cash' | 'instapay' | 'vodafone_cash' | 'card' | 'unknown';
 type BookingStatus = 'pending' | 'confirmed' | 'completed' | 'cancelled' | 'no_show';
 
@@ -1077,6 +1078,7 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
   const tabs: { k: Tab; label: string; icon: typeof Users; badge?: number }[] = [
     { k: 'overview', label: 'الملخص الرئيسي', icon: TrendingUp },
     { k: 'bookings', label: 'الحجوزات', icon: Ticket, badge: activeBookingsCount > 0 ? activeBookingsCount : undefined },
+    { k: 'offers', label: 'العروض', icon: BellRing },
     { k: 'customers', label: 'العملاء', icon: Users },
     { k: 'visits', label: 'الزيارات', icon: Receipt },
     { k: 'subscriptions', label: 'الباقات والاشتراكات', icon: CalendarClock },
@@ -1436,6 +1438,7 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
             onMutated={bumpData}
           />
         )}
+        {tab === 'offers' && <OffersTab shopId={cleanShopId} />}
         {tab === 'settings' && (
           <ShopSettingsTab
             shopId={cleanShopId}
@@ -5418,5 +5421,104 @@ function RecordVisitModal({
         </div>
       </div>
     </Modal>
+  );
+}
+
+
+function OffersTab({ shopId }: { shopId: string }) {
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [title, setTitle] = useState('');
+  const [details, setDetails] = useState('');
+  const [priceBefore, setPriceBefore] = useState('');
+  const [priceAfter, setPriceAfter] = useState('');
+  const [expires, setExpires] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const load = useCallback(async () => setOffers(await listOffers(shopId)), [shopId]);
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  const submit = async () => {
+    if (!title.trim()) {
+      setMsg({ type: 'err', text: 'اكتب عنوان العرض.' });
+      return;
+    }
+    setBusy(true);
+    setMsg(null);
+    try {
+      const r = await createOfferAndPush(shopId, {
+        title: title.trim(),
+        details: details.trim(),
+        priceBefore: priceBefore ? Number(priceBefore) : null,
+        priceAfter: priceAfter ? Number(priceAfter) : null,
+        expiresAt: expires ? new Date(expires).toISOString() : null,
+      });
+      setMsg({ type: 'ok', text: `تم نشر العرض. وصل إشعار لـ ${r.sent} جهاز.` });
+      setTitle('');
+      setDetails('');
+      setPriceBefore('');
+      setPriceAfter('');
+      setExpires('');
+      await load();
+    } catch (e) {
+      setMsg({ type: 'err', text: e instanceof Error ? e.message : 'تعذر نشر العرض.' });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const stop = async (id: string) => {
+    try {
+      await endOffer(id);
+      await load();
+    } catch (e) {
+      setMsg({ type: 'err', text: e instanceof Error ? e.message : 'تعذر إنهاء العرض.' });
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="card space-y-3 p-4">
+        <h3 className="text-sm font-extrabold text-stone-900">عرض جديد (يظهر للعملاء ويوصلهم إشعار على الموبايل)</h3>
+        <input className="input" placeholder="عنوان العرض" value={title} onChange={(e) => setTitle(e.target.value)} />
+        <textarea className="input" placeholder="تفاصيل العرض" value={details} onChange={(e) => setDetails(e.target.value)} />
+        <div className="grid grid-cols-2 gap-3">
+          <input className="input" type="number" placeholder="السعر قبل" value={priceBefore} onChange={(e) => setPriceBefore(e.target.value)} />
+          <input className="input" type="number" placeholder="السعر بعد" value={priceAfter} onChange={(e) => setPriceAfter(e.target.value)} />
+        </div>
+        <label className="label">ينتهي في (اختياري)</label>
+        <input className="input" type="datetime-local" value={expires} onChange={(e) => setExpires(e.target.value)} />
+        <button type="button" disabled={busy} onClick={() => void submit()} className="btn-primary w-full">
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <BellRing className="h-4 w-4" />}
+          نشر العرض وإرسال إشعار
+        </button>
+        {msg && (
+          <div className={`rounded-xl border p-3 text-xs font-bold ${msg.type === 'ok' ? 'border-emerald-200 bg-emerald-50 text-emerald-800' : 'border-red-200 bg-red-50 text-red-700'}`}>
+            {msg.text}
+          </div>
+        )}
+      </div>
+      <div className="space-y-3">
+        {offers.length === 0 && <p className="text-center text-sm text-stone-500">لا توجد عروض بعد.</p>}
+        {offers.map((o) => (
+          <div key={o.id} className="card flex items-center justify-between gap-3 p-4">
+            <div>
+              <p className="font-extrabold text-stone-900">{o.title}</p>
+              <p className="text-xs text-stone-600">
+                {o.price_before ? `${o.price_before} ← ` : ''}
+                {o.price_after ? `${o.price_after} ج.م` : ''} · {isOfferLive(o) ? 'شغّال' : 'منتهي'}
+              </p>
+            </div>
+            {isOfferLive(o) && (
+              <button type="button" onClick={() => void stop(o.id)} className="rounded-xl border border-red-200 px-3 py-2 text-xs font-bold text-red-700">
+                إنهاء العرض
+              </button>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
