@@ -19,8 +19,8 @@ self.addEventListener('push', (event) => {
   const title = payload.title || 'إشعار حجز جديد';
   const options = {
     body: payload.body || 'تم تسجيل حجز جديد في المحل',
-    icon: payload.icon || '/icon-192.png',
-    badge: payload.badge || '/icon-192.png',
+    icon: '/1-icon-192.png',
+    badge: '/1-icon-192.png',
     vibrate: [200, 100, 200],
     data: payload.data || {},
   };
