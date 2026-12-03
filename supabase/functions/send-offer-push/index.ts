@@ -34,16 +34,25 @@ Deno.serve(async (req) => {
       data: { url: '/#/customer' },
     });
     let sent = 0;
+    const results: { host: string; status?: number; error?: string }[] = [];
     for (const s of subs ?? []) {
+      const host = new URL(s.endpoint).host;
       try {
-        await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload);
+        // high urgency + short TTL so Android (Doze) delivers right away instead of batching
+        const r = await webpush.sendNotification(
+          { endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } },
+          payload,
+          { urgency: 'high', TTL: 3600 },
+        );
         sent++;
+        results.push({ host, status: r.statusCode });
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
+        results.push({ host, status: code, error: String((e as Error).message ?? e).slice(0, 120) });
         if (code === 404 || code === 410) await db.from('customer_push_subscriptions').delete().eq('id', s.id);
       }
     }
-    return new Response(JSON.stringify({ ok: true, sent }), { headers: { ...cors, 'Content-Type': 'application/json' } });
+    return new Response(JSON.stringify({ ok: true, sent, results }), { headers: { ...cors, 'Content-Type': 'application/json' } });
   } catch (e) {
     return new Response(JSON.stringify({ ok: false, error: String(e) }), { status: 500, headers: { ...cors, 'Content-Type': 'application/json' } });
   }
