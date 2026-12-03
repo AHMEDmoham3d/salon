@@ -5472,9 +5472,14 @@ function OffersTab({ shopId }: { shopId: string }) {
   const stop = async (id: string) => {
     try {
       await endOffer(id);
-      await load();
     } catch (e) {
       setMsg({ type: 'err', text: e instanceof Error ? e.message : 'تعذر إنهاء العرض.' });
+      return;
+    }
+    try {
+      await load();
+    } catch {
+      // the offer is already ended; a failed list refresh is not a failed end
     }
   };
 
