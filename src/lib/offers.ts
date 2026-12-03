@@ -27,31 +27,45 @@ export function isOfferLive(o: Offer): boolean {
   return o.status === 'active' && (!o.expires_at || new Date(o.expires_at).getTime() > Date.now());
 }
 
+// Offers are created and ended only through the owner-checked edge function (admin session token).
+function ownerSessionToken(): string {
+  try {
+    const raw = sessionStorage.getItem('barber_admin_session');
+    const token = raw ? (JSON.parse(raw) as { sessionToken?: string }).sessionToken : '';
+    return token || '';
+  } catch {
+    return '';
+  }
+}
+
 export async function createOfferAndPush(
-  shopId: string,
+  _shopId: string,
   input: { title: string; details: string; priceBefore: number | null; priceAfter: number | null; expiresAt: string | null }
 ): Promise<{ sent: number }> {
-  const { data, error } = await supabase
-    .from('offers')
-    .insert({
-      shop_id: shopId,
+  const sessionToken = ownerSessionToken();
+  if (!sessionToken) throw new Error('انتهت الجلسة، سجّل الدخول من جديد');
+  const { data, error } = await supabase.functions.invoke('send-offer-push', {
+    body: {
+      action: 'create',
+      sessionToken,
       title: input.title,
       details: input.details || null,
       price_before: input.priceBefore,
       price_after: input.priceAfter,
       expires_at: input.expiresAt,
-    })
-    .select('id')
-    .single();
-  if (error || !data) throw new Error(error?.message || 'تعذر حفظ العرض');
-  const { data: fn, error: fnErr } = await supabase.functions.invoke('send-offer-push', { body: { offer_id: data.id } });
-  if (fnErr) return { sent: 0 };
-  return { sent: Number(fn?.sent ?? 0) };
+    },
+  });
+  if (error || !data?.ok) throw new Error('تعذر حفظ العرض');
+  return { sent: Number(data.sent ?? 0) };
 }
 
 export async function endOffer(offerId: string): Promise<void> {
-  const { error } = await supabase.rpc('end_offer', { p_offer_id: offerId });
-  if (error) throw new Error(error.message);
+  const sessionToken = ownerSessionToken();
+  if (!sessionToken) throw new Error('انتهت الجلسة، سجّل الدخول من جديد');
+  const { data, error } = await supabase.functions.invoke('send-offer-push', {
+    body: { action: 'end', sessionToken, offer_id: offerId },
+  });
+  if (error || !data?.ok) throw new Error('تعذر إنهاء العرض');
 }
 
 function b64ToU8(b: string): Uint8Array {
