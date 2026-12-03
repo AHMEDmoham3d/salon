@@ -171,7 +171,7 @@ export default function AdminPage() {
 
   const handleLogin = (
     shop: Shop,
-    admin: ShopAdmin,
+    admin: ShopAdmin | null,
     sessionToken?: string,
     expiresAt?: string
   ) => {
@@ -407,7 +407,7 @@ function AdminAuth({
   setMode: (mode: 'login' | 'register') => void;
   onLogin: (
     shop: Shop,
-    admin: ShopAdmin,
+    admin: ShopAdmin | null,
     sessionToken?: string,
     expiresAt?: string
   ) => void;
@@ -437,7 +437,7 @@ function AdminLogin({
 }: {
   onLogin: (
     shop: Shop,
-    admin: ShopAdmin,
+    admin: ShopAdmin | null,
     sessionToken?: string,
     expiresAt?: string
   ) => void;
@@ -604,7 +604,7 @@ function AdminRegister({
 }: {
   onRegistered: (
     shop: Shop,
-    admin: ShopAdmin,
+    admin: ShopAdmin | null,
     sessionToken?: string,
     expiresAt?: string
   ) => void;
@@ -667,8 +667,8 @@ function AdminRegister({
     setErr('');
 
     try {
-      const { shop, admin } = await registerShop(form);
-      onRegistered(shop, admin);
+      const { shop } = await registerShop(form);
+      onRegistered(shop, null);
     } catch {
       setErr(
         'حدث خطأ أثناء التسجيل — قد يكون البريد أو الهاتف مستخدماً بالفعل'
