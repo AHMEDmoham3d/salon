@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Scissors,
   Award,
@@ -3110,14 +3110,29 @@ function CustomerDetail({
 function OffersSection({ shopId, customerId }: { shopId: string; customerId: string }) {
   const [offers, setOffers] = useState<Offer[]>([]);
   const [msg, setMsg] = useState<string | null>(null);
+  const [pushOn, setPushOn] = useState(() => localStorage.getItem('offerPushOn') === '1');
+  const [toast, setToast] = useState<Offer | null>(null);
+  const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
     let alive = true;
     const run = async () => {
       const l = await listOffers(shopId);
-      if (alive) setOffers(l.filter(isOfferLive));
+      if (!alive) return;
+      const live = l.filter(isOfferLive);
+      setOffers(live);
+      if (seen.current === null) {
+        seen.current = new Set(live.map((o) => o.id));
+      } else {
+        const fresh = live.find((o) => !seen.current!.has(o.id));
+        live.forEach((o) => seen.current!.add(o.id));
+        if (fresh) {
+          setToast(fresh);
+          window.setTimeout(() => setToast((c) => (c && c.id === fresh.id ? null : c)), 12000);
+        }
+      }
     };
     void run();
-    const t = window.setInterval(run, 30000);
+    const t = window.setInterval(run, 8000);
     return () => {
       alive = false;
       window.clearInterval(t);
@@ -3126,6 +3141,19 @@ function OffersSection({ shopId, customerId }: { shopId: string; customerId: str
 
   return (
     <section className="space-y-3">
+      {toast && (
+        <div
+          role="alert"
+          dir="rtl"
+          onClick={() => setToast(null)}
+          className="fixed inset-x-3 top-3 z-[100] mx-auto max-w-md cursor-pointer rounded-2xl border-2 border-amber-400 bg-white p-4 shadow-2xl animate-fade-in"
+        >
+          <p className="text-xs font-bold text-amber-600">🔔 عرض جديد</p>
+          <p className="mt-1 text-base font-extrabold text-stone-900">{toast.title}</p>
+          {toast.details && <p className="mt-1 text-sm text-stone-700">{toast.details}</p>}
+          {toast.price_after ? <p className="mt-1 text-sm font-bold text-emerald-700">{toast.price_after} ج.م</p> : null}
+        </div>
+      )}
       {offers.map((o) => (
         <div key={o.id} className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
           <p className="text-base font-extrabold text-stone-900">🎉 {o.title}</p>
@@ -3137,13 +3165,26 @@ function OffersSection({ shopId, customerId }: { shopId: string; customerId: str
           {o.expires_at && <p className="mt-1 text-[11px] text-stone-500">ينتهي: {new Date(o.expires_at).toLocaleString('ar-EG')}</p>}
         </div>
       ))}
-      <button
-        type="button"
-        onClick={async () => setMsg((await enableCustomerOfferPush(shopId, customerId)).message)}
-        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-800"
-      >
-        فعّل إشعارات العروض على موبايلك
-      </button>
+      {!pushOn && (
+        <div className="rounded-2xl border-2 border-emerald-500 bg-gradient-to-l from-emerald-600 to-emerald-500 p-4 text-white shadow-lg">
+          <p className="text-base font-extrabold">🔔 وصلك كل عرض جديد على موبايلك</p>
+          <p className="mt-1 text-xs text-emerald-50">فعّل الإشعارات وهيظهرلك العرض على الشاشة أول ما الحلاق ينزله.</p>
+          <button
+            type="button"
+            onClick={async () => {
+              const r = await enableCustomerOfferPush(shopId, customerId);
+              setMsg(r.message);
+              if (r.ok) {
+                localStorage.setItem('offerPushOn', '1');
+                setPushOn(true);
+              }
+            }}
+            className="mt-3 w-full rounded-xl bg-white px-4 py-3 text-base font-extrabold text-emerald-700 shadow active:scale-95"
+          >
+            🔔 فعّل الإشعارات
+          </button>
+        </div>
+      )}
       {msg && <p className="text-xs font-bold text-stone-700">{msg}</p>}
     </section>
   );
