@@ -10,6 +10,18 @@ import {
   COMPANY_FEE_PER_VISIT,
 } from './supabase';
 
+/**
+ * Local calendar key (YYYY-MM-DD). Subscription dates follow the shop's local
+ * day, not UTC: a package bought at 01:00 Cairo starts today, and a package
+ * ending today stays active until local midnight.
+ */
+function localDateKey(value: Date): string {
+  const year = value.getFullYear();
+  const month = String(value.getMonth() + 1).padStart(2, '0');
+  const day = String(value.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
 export type {
   Customer,
   Subscription,
@@ -249,7 +261,7 @@ export async function getActiveSubscription(
   if (error) throw error;
   if (!data) return null;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateKey(new Date());
 
   if (data.status === 'active' && data.end_date < today) {
     const { error: updateError } = await supabase
@@ -326,8 +338,8 @@ export async function createSubscription(
       .insert({
         customer_id: customerId,
         plan_id: planId,
-        start_date: start.toISOString().slice(0, 10),
-        end_date: end.toISOString().slice(0, 10),
+        start_date: localDateKey(start),
+        end_date: localDateKey(end),
         haircuts_used: 0,
         status: 'active',
         shop_id: shopId ?? null,
@@ -1269,7 +1281,7 @@ export async function getShopActiveSubscription(
   if (error) throw error;
   if (!data) return null;
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = localDateKey(new Date());
 
   if (
     data.status === 'active' &&
