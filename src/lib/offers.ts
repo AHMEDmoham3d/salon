@@ -107,5 +107,15 @@ export async function enableCustomerOfferPush(shopId: string, customerId: string
     auth: j.keys.auth,
   });
   if (error && !/duplicate|unique/i.test(error.message)) return { ok: false, message: 'تعذر حفظ الاشتراك.' };
+  if (!error) {
+    // Greet the new subscriber with the shop's current offer, once. Best effort: never block enabling.
+    try {
+      await supabase.functions.invoke('send-offer-push', {
+        body: { action: 'subscribe', shop_id: shopId, endpoint: j.endpoint },
+      });
+    } catch {
+      // ignore: the notification switch must not fail because the greeting push did
+    }
+  }
   return { ok: true, message: 'تم تفعيل إشعارات العروض على هذا الجهاز.' };
 }
