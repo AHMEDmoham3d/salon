@@ -47,6 +47,7 @@ import {
   type Visit,
   type Plan,
 } from '@/lib/api';
+import { listOffers, isOfferLive, enableCustomerOfferPush, type Offer } from '@/lib/offers';
 import { supabase } from '@/lib/supabase';
 import { getAllShops, getShopById, type Shop } from '@/lib/shopApi';
 import { useI18n } from '@/lib/i18n';
@@ -2625,6 +2626,7 @@ function CustomerDetail({
       <main key={tab} className="animate-fade-in min-w-0 space-y-6">
         {tab === 'overview' && (
           <div className="space-y-7 md:space-y-9">
+            <OffersSection shopId={shopId} customerId={customer.id} />
             {/* Services showcase */}
             <ServicesShowcase
               services={serviceItems}
@@ -3101,5 +3103,48 @@ function CustomerDetail({
         </div>
       </nav>
     </div>
+  );
+}
+
+
+function OffersSection({ shopId, customerId }: { shopId: string; customerId: string }) {
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [msg, setMsg] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    const run = async () => {
+      const l = await listOffers(shopId);
+      if (alive) setOffers(l.filter(isOfferLive));
+    };
+    void run();
+    const t = window.setInterval(run, 30000);
+    return () => {
+      alive = false;
+      window.clearInterval(t);
+    };
+  }, [shopId]);
+
+  return (
+    <section className="space-y-3">
+      {offers.map((o) => (
+        <div key={o.id} className="rounded-2xl border-2 border-amber-400 bg-amber-50 p-4">
+          <p className="text-base font-extrabold text-stone-900">🎉 {o.title}</p>
+          {o.details && <p className="mt-1 text-sm text-stone-700">{o.details}</p>}
+          <p className="mt-2 text-sm font-bold text-stone-900">
+            {o.price_before ? <span className="text-stone-400 line-through">{o.price_before}</span> : null}{' '}
+            {o.price_after ? `${o.price_after} ج.م` : ''}
+          </p>
+          {o.expires_at && <p className="mt-1 text-[11px] text-stone-500">ينتهي: {new Date(o.expires_at).toLocaleString('ar-EG')}</p>}
+        </div>
+      ))}
+      <button
+        type="button"
+        onClick={async () => setMsg((await enableCustomerOfferPush(shopId, customerId)).message)}
+        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-2 text-xs font-bold text-stone-800"
+      >
+        فعّل إشعارات العروض على موبايلك
+      </button>
+      {msg && <p className="text-xs font-bold text-stone-700">{msg}</p>}
+    </section>
   );
 }
