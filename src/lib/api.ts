@@ -224,12 +224,45 @@ export async function updateCustomer(
   id: string,
   updates: Partial<Pick<Customer, 'name' | 'phone' | 'notes'>>
 ): Promise<void> {
-  const { error } = await supabase
-    .from('customers')
-    .update(updates)
-    .eq('id', id);
+  const patch: Record<string, string | null> = {};
 
-  if (error) throw error;
+  if (updates.name !== undefined) {
+    const name = updates.name.trim();
+    if (!name) throw new Error('اسم العميل مطلوب.');
+    patch.name = name;
+  }
+  if (updates.phone !== undefined) {
+    patch.phone = (updates.phone ?? '').trim() || null;
+  }
+  if (updates.notes !== undefined) {
+    patch.notes = updates.notes;
+  }
+
+  if (Object.keys(patch).length === 0) return;
+
+  // A write blocked by a row policy silently updates 0 rows, so read the row
+  // back and confirm the new values actually landed before reporting success.
+  const { data, error } = await supabase
+    .from('customers')
+    .update(patch)
+    .eq('id', id)
+    .select('id, name, phone, notes');
+
+  if (error) {
+    throw new Error('تعذر حفظ التعديل، جرّب تاني.');
+  }
+
+  const saved = (data ?? [])[0];
+
+  if (!saved) {
+    throw new Error('لم يُحفظ التعديل: الصلاحية غير مفعّلة أو العميل مش موجود.');
+  }
+  if (patch.name !== undefined && saved.name !== patch.name) {
+    throw new Error('لم يُحفظ الاسم في قاعدة البيانات.');
+  }
+  if (patch.phone !== undefined && (saved.phone ?? null) !== patch.phone) {
+    throw new Error('لم يُحفظ رقم الهاتف في قاعدة البيانات.');
+  }
 }
 
 export async function getWhatsAppReceiptConsent(
