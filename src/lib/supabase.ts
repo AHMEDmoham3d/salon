@@ -56,10 +56,10 @@ function fetchWithShopSession(
   const token = currentShopSessionToken();
   if (!token) return fetch(input, init);
 
+  // A Request object can carry a body that is already in use, so it is passed
+  // through untouched; the header only matters for the REST calls below.
   if (typeof Request !== 'undefined' && input instanceof Request) {
-    const headers = new Headers(input.headers);
-    headers.set('x-shop-token', token);
-    return fetch(new Request(input, { headers }));
+    return fetch(input, init);
   }
 
   const headers = new Headers(init?.headers ?? undefined);
