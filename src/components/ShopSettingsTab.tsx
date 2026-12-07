@@ -605,17 +605,19 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
               placeholder="رقم/اسم الكرسي (مثال: كرسي 2)"
               className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
             />
-            <select
-              value={barberBranchId}
-              onChange={(e) => setBarberBranchId(e.target.value)}
-              className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
-            >
-              {branches.map((br) => (
-                <option key={br.id} value={br.id}>
-                  {br.name}
-                </option>
-              ))}
-            </select>
+            {multiBranch && (
+              <select
+                value={barberBranchId}
+                onChange={(e) => setBarberBranchId(e.target.value)}
+                className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+              >
+                {branches.map((br) => (
+                  <option key={br.id} value={br.id}>
+                    {br.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() => void addBarber()}
