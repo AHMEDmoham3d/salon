@@ -186,10 +186,41 @@ async function createCustomerBooking(params: {
   return data as Booking;
 }
 
-async function updateBookingStatus(bookingId: string, status: BookingStatus): Promise<void> {
-  const { error } = await supabase.from('bookings').update({ status }).eq('id', bookingId);
+type CancelBookingResult = { ok: boolean; reason?: string };
 
-  if (error) throw error;
+/**
+ * Cancelling goes through a database function, not a plain UPDATE.
+ * The customer page has no login, so a table UPDATE is silently filtered by
+ * row-level security: PostgREST answers 200 with zero rows and the old code
+ * showed success while nothing changed. The function checks that the booking
+ * belongs to this customer (id + phone), that it is still in the future, and
+ * returns an explicit result either way.
+ */
+async function cancelBooking(
+  bookingId: string,
+  customerId: string,
+  phone: string | null
+): Promise<void> {
+  if (!phone) {
+    throw new Error('محتاج رقم الهاتف اللي سجلت بيه عشان تلغي الحجز.');
+  }
+
+  const { data, error } = await supabase.rpc('cancel_booking', {
+    p_booking_id: bookingId,
+    p_customer_id: customerId,
+    p_phone: phone,
+  });
+
+  if (error) throw new Error('تعذر إلغاء الحجز، جرّب تاني.');
+
+  const result = (data ?? {}) as CancelBookingResult;
+
+  if (!result.ok) {
+    if (result.reason === 'not_cancellable') {
+      throw new Error('الحجز ده مش قابل للإلغاء دلوقتي — يا إما عدّى ميعاده أو اتلغى قبل كده.');
+    }
+    throw new Error('مش قادرين نتأكد إن الحجز بتاعك. سجّل خروج وادخل تاني وجرّب.');
+  }
 }
 
 export default function CustomerPage() {
@@ -1051,7 +1082,7 @@ function CustomerBookingSection({
     setCancellingId(booking.id);
     setFeedback(null);
     try {
-      await updateBookingStatus(booking.id, 'cancelled');
+      await cancelBooking(booking.id, customer.id, customer.phone);
       await Promise.all([loadSlots(selectedDate), loadBookingsAndTrust()]);
       onBookingChanged();
       setFeedback({
