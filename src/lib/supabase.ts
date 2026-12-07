@@ -57,10 +57,21 @@ function fetchWithShopSession(
   if (!token) return fetch(input, init);
 
   // A Request object can carry a body that is already in use, so it is passed
-  // through untouched; the header only matters for the REST calls below.
+  // through untouched.
   if (typeof Request !== 'undefined' && input instanceof Request) {
     return fetch(input, init);
   }
+
+  // Only the REST endpoints accept this header. The functions gateway allows a
+  // fixed header list and rejects anything else at the preflight.
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : '';
+
+  if (!url.includes('/rest/v1/')) return fetch(input, init);
 
   const headers = new Headers(init?.headers ?? undefined);
   headers.set('x-shop-token', token);
