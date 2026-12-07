@@ -128,10 +128,46 @@ export async function searchCustomersByName(
   return data ?? [];
 }
 
+/*
+ * The public customer page reads through SECURITY DEFINER functions when they
+ * exist, so it never needs table-level read access. Until those functions are
+ * deployed the original table queries run unchanged.
+ */
+function isMissingFunctionError(
+  error: { code?: string; message?: string; details?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  if (code === 'PGRST202' || code === '42883' || code === '404') return true;
+  const text = `${error.message ?? ''} ${error.details ?? ''}`.toLowerCase();
+  return (
+    text.includes('could not find the function') ||
+    text.includes('schema cache')
+  );
+}
+
 export async function loginCustomer(
   name: string,
   phone: string
 ): Promise<{ customer: Customer; blocked: boolean } | null> {
+  const viaRpc = await supabase.rpc('customer_lookup', {
+    p_name: name.trim(),
+    p_phone: phone.trim(),
+    p_shop_id: null,
+  });
+
+  if (!viaRpc.error) {
+    const found = ((viaRpc.data ?? []) as Customer[])[0];
+    if (!found) return null;
+
+    return {
+      customer: found,
+      blocked: !!found.is_blocked,
+    };
+  }
+
+  if (!isMissingFunctionError(viaRpc.error)) throw viaRpc.error;
+
   const { data, error } = await supabase
     .from('customers')
     .select('*')
@@ -250,6 +286,18 @@ export async function updateWhatsAppReceiptConsent(
 export async function getActiveSubscription(
   customerId: string
 ): Promise<Subscription | null> {
+  const viaRpc = await supabase.rpc('customer_subscription', {
+    p_customer_id: customerId,
+    p_shop_id: null,
+    p_today: localDateKey(new Date()),
+  });
+
+  if (!viaRpc.error) {
+    return (viaRpc.data ?? null) as Subscription | null;
+  }
+
+  if (!isMissingFunctionError(viaRpc.error)) throw viaRpc.error;
+
   const { data, error } = await supabase
     .from('subscriptions')
     .select('*, plan:plans(*)')
@@ -390,6 +438,16 @@ export async function createSubscription(
 export async function getVisitsByCustomer(
   customerId: string
 ): Promise<Visit[]> {
+  const viaRpc = await supabase.rpc('customer_visits', {
+    p_customer_id: customerId,
+  });
+
+  if (!viaRpc.error) {
+    return (viaRpc.data ?? []) as Visit[];
+  }
+
+  if (!isMissingFunctionError(viaRpc.error)) throw viaRpc.error;
+
   const { data, error } = await supabase
     .from('visits')
     .select('*')
@@ -1336,15 +1394,30 @@ export async function findCustomerInShops(
   const results: CustomerInShop[] = [];
 
   for (const shop of shops) {
-    const { data, error } = await supabase
-      .from('customers')
-      .select('*')
-      .eq('shop_id', shop.id)
-      .ilike('name', name.trim())
-      .eq('phone', phone.trim())
-      .maybeSingle();
+    let data: Customer | null = null;
 
-    if (error) continue;
+    const viaRpc = await supabase.rpc('customer_lookup', {
+      p_name: name.trim(),
+      p_phone: phone.trim(),
+      p_shop_id: shop.id,
+    });
+
+    if (!viaRpc.error) {
+      data = ((viaRpc.data ?? []) as Customer[])[0] ?? null;
+    } else {
+      if (!isMissingFunctionError(viaRpc.error)) continue;
+
+      const { data: row, error } = await supabase
+        .from('customers')
+        .select('*')
+        .eq('shop_id', shop.id)
+        .ilike('name', name.trim())
+        .eq('phone', phone.trim())
+        .maybeSingle();
+
+      if (error) continue;
+      data = (row as Customer | null) ?? null;
+    }
 
     if (data) {
       results.push({
