@@ -992,17 +992,6 @@ function CustomerBookingSection({
       return;
     }
 
-    if (!chosenPlan && activeSub && !hasSub) {
-      setFeedback({
-        type: 'err',
-        text:
-          activeSub.status === 'active'
-            ? 'باقتك مفيش فيها حلاقات متبقية — جدّد الباقة أو احجز حلاقة عادية.'
-            : 'الباقة مش فعّالة دلوقتي — جدّدها أو احجز حلاقة عادية.',
-      });
-      return;
-    }
-
     setSubmitting(true);
     setFeedback(null);
 
@@ -1319,6 +1308,11 @@ function CustomerBookingSection({
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
+                  {activeSub && !hasSub && (
+                    <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+                      باقتك مفيش فيها حلاقات متبقية، فالحجز ده هيتحسب حلاقة عادية.
+                    </p>
+                  )}
                   <label className="label">3. الخدمة أو الباقة</label>
                   <select
                     value={selectedPlanId}
