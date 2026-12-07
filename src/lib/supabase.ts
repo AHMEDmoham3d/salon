@@ -29,12 +29,64 @@ async function safeAuthLock<R>(
   return await fn();
 }
 
+/*
+ * Shop-admin requests carry the admin session token in a header so the
+ * database can identify the shop (see current_shop_id() in Postgres).
+ * Without a stored session the header is simply absent and every request
+ * behaves exactly as before.
+ */
+const SHOP_SESSION_STORAGE_KEY = 'barber_admin_session';
+
+function currentShopSessionToken(): string | null {
+  try {
+    const raw = sessionStorage.getItem(SHOP_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { sessionToken?: string };
+    const token = typeof parsed?.sessionToken === 'string' ? parsed.sessionToken.trim() : '';
+    return token || null;
+  } catch {
+    return null;
+  }
+}
+
+function fetchWithShopSession(
+  input: RequestInfo | URL,
+  init?: RequestInit
+): Promise<Response> {
+  const token = currentShopSessionToken();
+  if (!token) return fetch(input, init);
+
+  // A Request object can carry a body that is already in use, so it is passed
+  // through untouched.
+  if (typeof Request !== 'undefined' && input instanceof Request) {
+    return fetch(input, init);
+  }
+
+  // Only the REST endpoints accept this header. The functions gateway allows a
+  // fixed header list and rejects anything else at the preflight.
+  const url =
+    typeof input === 'string'
+      ? input
+      : input instanceof URL
+        ? input.toString()
+        : '';
+
+  if (!url.includes('/rest/v1/')) return fetch(input, init);
+
+  const headers = new Headers(init?.headers ?? undefined);
+  headers.set('x-shop-token', token);
+  return fetch(input, { ...(init ?? {}), headers });
+}
+
 export const supabase = createClient(supabaseUrl, supabaseApiKey, {
   auth: {
     persistSession: true,
     autoRefreshToken: true,
     detectSessionInUrl: true,
     lock: safeAuthLock,
+  },
+  global: {
+    fetch: fetchWithShopSession,
   },
 });
 

@@ -161,6 +161,62 @@ async function verifyToken(
   }
 }
 
+// deno-lint-ignore no-explicit-any
+type AdminDb = { from: (table: string) => any };
+
+async function sha256Hex(value: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(value)
+  );
+
+  return Array.from(new Uint8Array(digest))
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+}
+
+/*
+ * Keeps the session record in step with a token the app still holds, so a
+ * session issued before this deploy is recognised too. Best effort only.
+ */
+async function recordShopSession(
+  client: AdminDb,
+  token: string,
+  shopId: string,
+  adminId: string,
+  expiresAt: string
+): Promise<void> {
+  try {
+    const tokenHash = await sha256Hex(token);
+
+    await client
+      .from("shop_admin_sessions")
+      .delete()
+      .eq("token_hash", tokenHash);
+
+    const { error } = await client
+      .from("shop_admin_sessions")
+      .insert({
+        token_hash: tokenHash,
+        shop_id: shopId,
+        admin_id: adminId,
+        expires_at: expiresAt,
+      });
+
+    if (error) {
+      console.error(
+        "Shop session record failed:",
+        error.message
+      );
+    }
+  } catch (error) {
+    console.error(
+      "Shop session record error:",
+      String(error)
+    );
+  }
+}
+
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", {
@@ -297,6 +353,14 @@ Deno.serve(async (req: Request) => {
     if (!shop) {
       return jsonResponse({ ok: false });
     }
+
+    await recordShopSession(
+      adminClient,
+      sessionToken,
+      tokenData.shopId,
+      tokenData.adminId,
+      tokenData.expiresAt
+    );
 
     return jsonResponse({
       ok: true,

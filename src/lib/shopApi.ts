@@ -242,6 +242,20 @@ export async function verifyAdminSession(
   };
 }
 
+/*
+ * Public pages read the shops table directly today. When that table is closed
+ * to anonymous requests they fall back to the public view, which carries only
+ * the columns a customer needs (no owner phone, no national id).
+ */
+function isPermissionError(
+  error: { code?: string; message?: string } | null | undefined
+): boolean {
+  if (!error) return false;
+  const code = error.code ?? '';
+  if (code === '42501' || code === '401' || code === '403') return true;
+  return (error.message ?? '').toLowerCase().includes('permission denied');
+}
+
 export async function getShopById(
   shopId: string
 ): Promise<Shop | null> {
@@ -251,9 +265,19 @@ export async function getShopById(
     .eq('id', shopId)
     .maybeSingle();
 
-  if (error) throw error;
+  if (!error) return data;
 
-  return data;
+  if (!isPermissionError(error)) throw error;
+
+  const { data: publicRow, error: publicError } = await supabase
+    .from('shops_public')
+    .select('*')
+    .eq('id', shopId)
+    .maybeSingle();
+
+  if (publicError) throw publicError;
+
+  return (publicRow as Shop | null) ?? null;
 }
 
 export async function getShopAdmin(
@@ -373,9 +397,18 @@ export async function getAllShops(): Promise<Shop[]> {
     .select('*')
     .order('created_at', { ascending: false });
 
-  if (error) throw error;
+  if (!error) return data ?? [];
 
-  return data ?? [];
+  if (!isPermissionError(error)) throw error;
+
+  const { data: publicRows, error: publicError } = await supabase
+    .from('shops_public')
+    .select('*')
+    .order('created_at', { ascending: false });
+
+  if (publicError) throw publicError;
+
+  return (publicRows as Shop[] | null) ?? [];
 }
 
 export async function updateShopStatus(
