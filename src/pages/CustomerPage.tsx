@@ -155,6 +155,7 @@ async function createCustomerBooking(params: {
   customer: Customer;
   serviceName: string;
   planId?: string | null;
+  subscriptionId?: string | null;
   startAt: string;
   durationMinutes?: number;
   notes?: string;
@@ -171,6 +172,7 @@ async function createCustomerBooking(params: {
       customer_id: params.customer.id,
       service_name: params.serviceName,
       plan_id: params.planId ?? null,
+      subscription_id: params.subscriptionId ?? null,
       start_at: params.startAt,
       end_at: endAt,
       status: 'confirmed',
@@ -990,6 +992,17 @@ function CustomerBookingSection({
       return;
     }
 
+    if (!chosenPlan && activeSub && !hasSub) {
+      setFeedback({
+        type: 'err',
+        text:
+          activeSub.status === 'active'
+            ? 'باقتك مفيش فيها حلاقات متبقية — جدّد الباقة أو احجز حلاقة عادية.'
+            : 'الباقة مش فعّالة دلوقتي — جدّدها أو احجز حلاقة عادية.',
+      });
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
 
@@ -1019,6 +1032,7 @@ function CustomerBookingSection({
         customer,
         serviceName,
         planId: chosenPlan?.id ?? activeSub?.plan_id ?? null,
+        subscriptionId: chosenPlan ? null : hasSub ? activeSub?.id ?? null : null,
         startAt: startIso,
         durationMinutes: 60,
         notes,
