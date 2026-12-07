@@ -456,6 +456,9 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
   }
 
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  // A single-branch shop should not be shown multi-branch controls or a
+  // repeated branch name next to every barber.
+  const multiBranch = branches.length > 1;
   const availableBarbersCount = barbers.filter(
     (b) => b.is_active && b.is_available_for_booking
   ).length;
@@ -651,9 +654,11 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
                           {barber.chair_label}
                         </span>
                       )}
-                      <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
-                        {branchLabel}
-                      </span>
+                      {multiBranch && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                          {branchLabel}
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                           isAvail
@@ -689,7 +694,8 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
           </div>
         </div>
 
-        {/* إضافة فرع */}
+        {/* إضافة فرع — للمحلات اللي عندها أكتر من فرع بس */}
+        {multiBranch && (
         <div className="rounded-xl border border-stone-200/80 bg-stone-50 p-4">
           <div className="mb-3 flex items-center gap-2">
             <Building2 className="h-4 w-4 text-stone-700" />
@@ -755,6 +761,7 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
             ))}
           </div>
         </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">
