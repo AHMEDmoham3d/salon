@@ -265,9 +265,11 @@ export async function getShopById(
     .eq('id', shopId)
     .maybeSingle();
 
-  if (!error) return data;
+  // The row-level policy hides other shops without raising an error, so an
+  // empty result means "not visible here" and the public view is the next stop.
+  if (!error && data) return data;
 
-  if (!isPermissionError(error)) throw error;
+  if (error && !isPermissionError(error)) throw error;
 
   const { data: publicRow, error: publicError } = await supabase
     .from('shops_public')
@@ -397,9 +399,9 @@ export async function getAllShops(): Promise<Shop[]> {
     .select('*')
     .order('created_at', { ascending: false });
 
-  if (!error) return data ?? [];
+  if (!error && data && data.length > 0) return data;
 
-  if (!isPermissionError(error)) throw error;
+  if (error && !isPermissionError(error)) throw error;
 
   const { data: publicRows, error: publicError } = await supabase
     .from('shops_public')
