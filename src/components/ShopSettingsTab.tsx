@@ -89,6 +89,7 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
   const [barberName, setBarberName] = useState('');
   const [chairLabel, setChairLabel] = useState('');
   const [barberBranchId, setBarberBranchId] = useState<string>('');
+  const [branchFormOpen, setBranchFormOpen] = useState(false);
   const [barberSaving, setBarberSaving] = useState(false);
   const [togglingBarberId, setTogglingBarberId] = useState<string | null>(null);
 
@@ -456,6 +457,9 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
   }
 
   const branchNameById = new Map(branches.map((b) => [b.id, b.name]));
+  // A single-branch shop should not be shown multi-branch controls or a
+  // repeated branch name next to every barber.
+  const multiBranch = branches.length > 1;
   const availableBarbersCount = barbers.filter(
     (b) => b.is_active && b.is_available_for_booking
   ).length;
@@ -602,17 +606,19 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
               placeholder="رقم/اسم الكرسي (مثال: كرسي 2)"
               className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
             />
-            <select
-              value={barberBranchId}
-              onChange={(e) => setBarberBranchId(e.target.value)}
-              className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
-            >
-              {branches.map((br) => (
-                <option key={br.id} value={br.id}>
-                  {br.name}
-                </option>
-              ))}
-            </select>
+            {multiBranch && (
+              <select
+                value={barberBranchId}
+                onChange={(e) => setBarberBranchId(e.target.value)}
+                className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+              >
+                {branches.map((br) => (
+                  <option key={br.id} value={br.id}>
+                    {br.name}
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() => void addBarber()}
@@ -651,9 +657,11 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
                           {barber.chair_label}
                         </span>
                       )}
-                      <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
-                        {branchLabel}
-                      </span>
+                      {multiBranch && (
+                        <span className="rounded-md bg-amber-50 px-2 py-0.5 text-xs font-bold text-amber-800 ring-1 ring-amber-200">
+                          {branchLabel}
+                        </span>
+                      )}
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                           isAvail
@@ -689,7 +697,8 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
           </div>
         </div>
 
-        {/* إضافة فرع */}
+        {/* إضافة فرع — للمحلات اللي عندها أكتر من فرع بس */}
+        {multiBranch ? (
         <div className="rounded-xl border border-stone-200/80 bg-stone-50 p-4">
           <div className="mb-3 flex items-center gap-2">
             <Building2 className="h-4 w-4 text-stone-700" />
@@ -755,6 +764,63 @@ export default function ShopSettingsTab({ shopId, onUpdated }: Props) {
             ))}
           </div>
         </div>
+        ) : (
+          <div className="rounded-xl border border-dashed border-stone-200 bg-white p-3">
+            {!branchFormOpen ? (
+              <button
+                type="button"
+                onClick={() => setBranchFormOpen(true)}
+                className="inline-flex items-center gap-1.5 text-xs font-bold text-stone-600 transition hover:text-stone-900"
+              >
+                <Building2 className="h-3.5 w-3.5 shrink-0" />
+                <span>إضافة فرع تاني</span>
+              </button>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-stone-800">إضافة فرع تاني</span>
+                  <button
+                    type="button"
+                    onClick={() => setBranchFormOpen(false)}
+                    className="text-xs font-bold text-stone-500 hover:text-stone-800"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+                <div className="grid gap-3 sm:grid-cols-4">
+                  <input
+                    value={branchName}
+                    onChange={(e) => setBranchName(e.target.value)}
+                    placeholder="اسم الفرع (مثال: فرع سموحة)"
+                    className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+                  />
+                  <input
+                    value={branchAddress}
+                    onChange={(e) => setBranchAddress(e.target.value)}
+                    placeholder="عنوان الفرع (اختياري)"
+                    className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+                  />
+                  <input
+                    value={branchPhone}
+                    onChange={(e) => setBranchPhone(e.target.value)}
+                    placeholder="رقم هاتف الفرع (اختياري)"
+                    className="rounded-xl border border-stone-200 bg-white px-3 py-2.5 text-sm"
+                    dir="ltr"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void addBranch()}
+                    disabled={branchSaving}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-bold text-white hover:bg-stone-700 disabled:opacity-50"
+                  >
+                    {branchSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                    إضافة فرع
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </section>
 
       <section className="rounded-2xl border border-stone-200 bg-white p-5 shadow-sm">

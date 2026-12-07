@@ -155,6 +155,7 @@ async function createCustomerBooking(params: {
   customer: Customer;
   serviceName: string;
   planId?: string | null;
+  subscriptionId?: string | null;
   startAt: string;
   durationMinutes?: number;
   notes?: string;
@@ -171,6 +172,7 @@ async function createCustomerBooking(params: {
       customer_id: params.customer.id,
       service_name: params.serviceName,
       plan_id: params.planId ?? null,
+      subscription_id: params.subscriptionId ?? null,
       start_at: params.startAt,
       end_at: endAt,
       status: 'confirmed',
@@ -1019,6 +1021,7 @@ function CustomerBookingSection({
         customer,
         serviceName,
         planId: chosenPlan?.id ?? activeSub?.plan_id ?? null,
+        subscriptionId: chosenPlan ? null : hasSub ? activeSub?.id ?? null : null,
         startAt: startIso,
         durationMinutes: 60,
         notes,
@@ -1305,6 +1308,11 @@ function CustomerBookingSection({
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
+                  {activeSub && !hasSub && (
+                    <p className="mb-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-800">
+                      باقتك مفيش فيها حلاقات متبقية، فالحجز ده هيتحسب حلاقة عادية.
+                    </p>
+                  )}
                   <label className="label">3. الخدمة أو الباقة</label>
                   <select
                     value={selectedPlanId}

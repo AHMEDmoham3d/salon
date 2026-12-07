@@ -43,6 +43,7 @@ import {
   GitBranch,
   UserCheck,
   Armchair,
+  Pencil,
 } from 'lucide-react';
 import Modal from '@/components/Modal';
 import {
@@ -62,6 +63,7 @@ import {
   unblockCustomer,
   deleteCustomer,
   deleteVisit,
+  updateCustomer,
   supabaseUpdateSubscriptionUsage,
   formatPrice,
   formatDate,
@@ -4942,6 +4944,13 @@ function CustomerDrawer({
   const [visitOpen, setVisitOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editPhone, setEditPhone] = useState('');
+  const [editError, setEditError] = useState<string | null>(null);
+  const [editSaved, setEditSaved] = useState(false);
+  const [localName, setLocalName] = useState<string | null>(null);
+  const [localPhone, setLocalPhone] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!customer) return;
@@ -4970,6 +4979,39 @@ function CustomerDrawer({
   const remaining = sub && sub.plan ? Math.max(0, sub.plan.haircut_count - sub.haircuts_used) : 0;
   const totalPaid = visits.filter((v) => v.payment_type === 'paid').reduce((s, v) => s + Number(v.charge_amount), 0);
   const daysLeft = sub ? Math.ceil((new Date(sub.end_date).getTime() - Date.now()) / 86400000) : 0;
+
+  const openEdit = () => {
+    if (!customer) return;
+    setEditName(localName ?? customer.name ?? '');
+    setEditPhone(localPhone ?? customer.phone ?? '');
+    setEditError(null);
+    setEditSaved(false);
+    setEditOpen(true);
+  };
+
+  const handleSaveEdit = async () => {
+    if (!customer) return;
+    const name = editName.trim();
+    if (!name) {
+      setEditError('اسم العميل مطلوب.');
+      return;
+    }
+    setActionLoading(true);
+    setEditError(null);
+    setEditSaved(false);
+    try {
+      await updateCustomer(customer.id, { name, phone: editPhone });
+      setLocalName(name);
+      setLocalPhone(editPhone.trim() || null);
+      setEditOpen(false);
+      setEditSaved(true);
+      onChanged();
+    } catch (e) {
+      setEditError(e instanceof Error ? e.message : 'تعذر حفظ التعديل.');
+    } finally {
+      setActionLoading(false);
+    }
+  };
 
   const handleBlockToggle = async () => {
     if (!customer) return;
@@ -5028,6 +5070,52 @@ function CustomerDrawer({
         {customer.notes && (
           <div className="rounded-xl border border-stone-200 bg-stone-50 p-3 text-sm text-stone-600">{customer.notes}</div>
         )}
+
+        <div className="rounded-2xl border border-stone-200 p-3">
+          {!editOpen ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-sm font-bold text-stone-900">{localName ?? customer.name}</p>
+                <p className="text-xs text-stone-500" dir="ltr">{localPhone ?? customer.phone ?? '—'}</p>
+              </div>
+              <button
+                type="button"
+                onClick={openEdit}
+                className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50"
+              >
+                <Pencil className="h-3.5 w-3.5 shrink-0" />
+                <span>تعديل بيانات العميل</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <div>
+                <label className="label">اسم العميل</label>
+                <input value={editName} onChange={(e) => setEditName(e.target.value)} className="input" placeholder="اسم العميل" />
+              </div>
+              <div>
+                <label className="label">رقم الهاتف</label>
+                <input value={editPhone} onChange={(e) => setEditPhone(e.target.value)} className="input" placeholder="01xxxxxxxxx" dir="ltr" />
+                <p className="mt-1 text-xs text-stone-500">العميل بيدخل صفحته بالاسم والرقم، فأي تعديل هنا بيغيّر بيانات دخوله.</p>
+              </div>
+              {editError && <p className="text-xs font-bold text-red-600">{editError}</p>}
+              <div className="flex gap-2">
+                <button type="button" onClick={handleSaveEdit} disabled={actionLoading} className="btn-primary h-9 px-4 text-xs">
+                  {actionLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                  <span>حفظ التعديل</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setEditOpen(false); setEditError(null); }}
+                  className="btn-ghost h-9 px-4 text-xs"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </div>
+          )}
+          {editSaved && <p className="mt-2 text-xs font-bold text-emerald-700">تم حفظ التعديل.</p>}
+        </div>
 
         <div className="grid grid-cols-3 gap-3">
           <div className="card p-3 text-center">
