@@ -4257,6 +4257,8 @@ function RevenueTab({
   }
 
   const monthTotals = monthTotalsFrom(snapshot, monthKey);
+  const selectedMonthIdx = monthlyReport.findIndex((month) => month.key === monthKey);
+  const previousMonthNet = selectedMonthIdx > 0 ? monthlyReport[selectedMonthIdx - 1].netAfterExpenses : null;
   const [monthYear, monthIndex] = monthKey.split('-').map(Number);
   const monthExpenseRows = expenses.filter((expense) => {
     const date = new Date(expense.expense_date);
@@ -4324,50 +4326,44 @@ function RevenueTab({
       <section className="card overflow-hidden">
         <div className="p-5">
           <div className="mb-4 flex items-center gap-2.5">
-            <div className="grid h-10 w-14 place-items-center rounded-xl bg-stone-900 px-1.5">
-              <UlmiWordmark variant="dark" size="sm" />
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-stone-900 text-white">
+              <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="flex items-center gap-1.5 font-display text-base font-extrabold text-stone-900">
-                <span>رسوم</span>
-                <UlmiWordmark variant="light" size="sm" />
-                <span>ومصروفات المحل</span>
-              </h3>
+              <h3 className="font-display text-base font-extrabold text-stone-900">رسوم الشركة ومصروفات المحل</h3>
               <p className="text-xs text-stone-500">
-                حلاقة عادية: {formatPrice(COMPANY_FEE_PER_VISIT)} · تُخصم رسوم الشركة ثم مصروفات المحل من إجمالي التحصيل
+                حلاقة عادية: {formatPrice(COMPANY_FEE_PER_VISIT)} · تُخصم رسوم الشركة ثم مصروفات المحل من تحصيل الشهر
               </p>
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
-              <span className="text-xs font-bold text-stone-600">
-                رسوم الشركة المستحقة (شهر {new Date().toLocaleDateString('ar-EG', { month: 'long' })})
-              </span>
-              <span className="font-bold text-stone-900">{formatPrice(snapshot?.thisMonthFees ?? 0)}</span>
+              <span className="text-xs font-bold text-stone-600">رسوم الشركة المستحقة</span>
+              <span className="font-bold text-stone-900">{formatPrice(monthTotals.fees)}</span>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
               <span className="text-xs font-bold text-stone-600">صافي المحل (قبل المصروفات)</span>
-              <span className="font-bold text-stone-900">{formatPrice(snapshot?.netBeforeExpenses ?? stats.netRevenue)}</span>
+              <span className="font-bold text-stone-900">{formatPrice(monthTotals.netBeforeExpenses)}</span>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50/50 px-4 py-3">
-              <span className="text-xs font-bold text-red-800">إجمالي مصروفات المحل</span>
-              <span className="font-bold text-red-700">− {formatPrice(snapshot?.totalExpenses ?? 0)}</span>
+              <span className="text-xs font-bold text-red-800">مصروفات الشهر</span>
+              <span className="font-bold text-red-700">− {formatPrice(monthTotals.expenses)}</span>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-stone-50/80 px-5 py-4">
           <div>
-            <p className="font-bold text-stone-900">ربح المحل النهائي (بعد رسوم الشركة ومصروفات المحل)</p>
-            <p className="text-xs text-stone-500">إجمالي التحصيل − رسوم الشركة − مصروفات المحل</p>
+            <p className="font-bold text-stone-900">ربح المحل النهائي · {monthKeyLabel(monthKey)}</p>
+            <p className="text-xs text-stone-500">تحصيل الشهر − رسوم الشركة − مصروفات الشهر</p>
           </div>
           <p
             className={`font-display text-2xl font-extrabold ${
-              (snapshot?.finalNetProfit ?? stats.netRevenue) >= 0 ? 'text-emerald-700' : 'text-red-700'
+              monthTotals.netAfterExpenses >= 0 ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
-            {formatPrice(snapshot?.finalNetProfit ?? stats.netRevenue)}
+            {formatPrice(monthTotals.netAfterExpenses)}
           </p>
         </div>
       </section>
@@ -4462,17 +4458,18 @@ function RevenueTab({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
-            <p className="text-xs font-bold text-stone-500">مبيعات الباقات</p>
-            <p className="mt-1 text-lg font-extrabold text-stone-900">{formatPrice(packageSalesRevenue)}</p>
+            <p className="text-xs font-bold text-stone-500">مبيعات الباقات · {monthKeyLabel(monthKey)}</p>
+            <p className="mt-1 text-lg font-extrabold text-stone-900">{formatPrice(monthTotals.packages)}</p>
           </div>
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
             <p className="text-xs font-bold text-stone-500">الخدمات الإضافية (0 رسوم شركة)</p>
-            <p className="mt-1 text-lg font-extrabold text-emerald-700">{formatPrice(additionalServicesRevenue)}</p>
+            <p className="mt-1 text-lg font-extrabold text-emerald-700">{formatPrice(monthTotals.extras)}</p>
           </div>
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
-            <p className="text-xs font-bold text-stone-500">ربح المحل النهائي (هذا الشهر مقابل السابق)</p>
+            <p className="text-xs font-bold text-stone-500">ربح المحل النهائي (الشهر المختار مقابل السابق)</p>
             <p className="mt-1 text-sm font-extrabold text-stone-900">
-              {formatPrice(snapshot?.thisMonthFinalNet ?? 0)} مقابل {formatPrice(snapshot?.lastMonthFinalNet ?? 0)}
+              {formatPrice(monthTotals.netAfterExpenses)}
+              {previousMonthNet !== null ? ` مقابل ${formatPrice(previousMonthNet)}` : ''}
             </p>
           </div>
         </div>
