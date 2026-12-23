@@ -44,6 +44,7 @@ import {
   UserCheck,
   Armchair,
   Pencil,
+  MoreHorizontal,
 } from 'lucide-react';
 import Modal from '@/components/Modal';
 import {
@@ -852,9 +853,93 @@ function startOfLocalDayIso(): string {
   return start.toISOString();
 }
 
+type MonthKey = string; // `${year}-${monthIndex}`
+
+function monthKeyOf(date: Date): MonthKey {
+  return `${date.getFullYear()}-${date.getMonth()}`;
+}
+
+function monthKeyLabel(key: MonthKey): string {
+  const [year, month] = key.split('-').map(Number);
+  return new Date(year, month, 1).toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' });
+}
+
+function lastSixMonthKeys(): MonthKey[] {
+  const now = new Date();
+  return Array.from({ length: 6 }, (_, index) =>
+    monthKeyOf(new Date(now.getFullYear(), now.getMonth() - (5 - index), 1))
+  );
+}
+
+type MonthTotals = {
+  collected: number;
+  fees: number;
+  expenses: number;
+  netBeforeExpenses: number;
+  netAfterExpenses: number;
+  packages: number;
+  regular: number;
+  extras: number;
+  operations: number;
+  visitsCount: number;
+  packagesCount: number;
+  subscriptionVisits: number;
+  paidVisits: number;
+};
+
+/**
+ * Presentation helper: sums the rows the snapshot already loaded for one month.
+ * Same formulas as the monthly report, just reusable outside the revenue tab.
+ */
+function monthTotalsFrom(snapshot: ShopFinancialSnapshot | null, key: MonthKey): MonthTotals {
+  const [year, month] = key.split('-').map(Number);
+  const rows = (snapshot?.transactions ?? []).filter((row) => {
+    const date = new Date(row.payment_date);
+    return date.getFullYear() === year && date.getMonth() === month;
+  });
+  const monthExpenses = (snapshot?.expenses ?? []).filter((expense) => {
+    const date = new Date(expense.expense_date);
+    return date.getFullYear() === year && date.getMonth() === month;
+  });
+  const monthVisits = (snapshot?.visits ?? []).filter((visit) => {
+    const date = new Date(visit.visit_date);
+    return date.getFullYear() === year && date.getMonth() === month;
+  });
+
+  const collected = rows.reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const fees = rows.reduce((sum, row) => sum + Number(row.company_fee_amount || 0), 0);
+  const expenses = monthExpenses.reduce((sum, expense) => sum + Number(expense.amount || 0), 0);
+  const packages = rows
+    .filter((row) => row.payment_kind === 'subscription')
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const regular = rows
+    .filter((row) => row.payment_kind === 'visit' && Number(row.company_fee_amount || 0) > 0)
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+  const extras = rows
+    .filter((row) => row.payment_kind === 'visit' && Number(row.company_fee_amount || 0) === 0)
+    .reduce((sum, row) => sum + Number(row.amount || 0), 0);
+
+  return {
+    collected,
+    fees,
+    expenses,
+    netBeforeExpenses: collected - fees,
+    netAfterExpenses: collected - fees - expenses,
+    packages,
+    regular,
+    extras,
+    operations: rows.length,
+    visitsCount: monthVisits.length,
+    packagesCount: rows.filter((row) => row.payment_kind === 'subscription').length,
+    subscriptionVisits: monthVisits.filter((visit) => visit.payment_type === 'subscription').length,
+    paidVisits: monthVisits.filter((visit) => visit.payment_type === 'paid').length,
+  };
+}
+
 export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout: () => void }) {
   const cleanShopId = useMemo(() => normalizeShopId(shopId), [shopId]);
   const [tab, setTab] = useState<Tab>('overview');
+  const [monthKey, setMonthKey] = useState<MonthKey>(() => monthKeyOf(new Date()));
   const [customers, setCustomers] = useState<Customer[]>([]);
   const customersRef = useRef<Customer[]>([]);
   const branchesRef = useRef<BranchItem[]>([]);
@@ -1242,8 +1327,6 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
               <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
                 <span className="inline-flex items-center gap-1.5">
                   <span>إدارة العملاء والباقات والزيارات والمصروفات والحجوزات</span>
-                  <span>·</span>
-                  <UlmiWordmark variant="light" size="sm" />
                 </span>
                 <span className="hidden text-stone-300 sm:inline">•</span>
                 <span className="inline-flex items-center gap-1 rounded-lg border border-stone-200 bg-stone-50/90 px-2.5 py-1 font-bold text-stone-800">
@@ -1254,54 +1337,8 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-stone-100 pt-4 lg:justify-end lg:border-t-0 lg:pt-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={playBookingAlertSound}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3 text-xs font-bold text-stone-800 transition hover:border-stone-300 hover:bg-stone-100"
-                title="تجربة صوت التنبيه والاهتزاز"
-              >
-                <Volume2 className="h-4 w-4 shrink-0 text-amber-600" />
-                <span>تجربة الصوت</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleEnablePush()}
-                disabled={enablingPush}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 text-xs font-bold text-emerald-800 transition hover:bg-emerald-100 disabled:opacity-50"
-              >
-                {enablingPush ? (
-                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
-                ) : (
-                  <BellRing className="h-4 w-4 shrink-0 text-emerald-700" />
-                )}
-                <span>تفعيل إشعارات الموبايل</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={handleOpenAddExpense}
-                className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 px-3.5 text-xs font-bold text-stone-800 transition hover:border-stone-300 hover:bg-stone-100"
-              >
-                <ShoppingBag className="h-4 w-4 shrink-0 text-stone-700" />
-                <span>إضافة مصروف</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={openNoticeModal}
-                className={`inline-flex h-10 items-center gap-2 rounded-xl border px-3.5 text-xs font-bold transition ${
-                  !isContractSigned
-                    ? 'border-amber-300 bg-amber-50 text-stone-900 hover:bg-amber-100'
-                    : 'border-stone-200 bg-stone-50 text-stone-700 hover:border-stone-300 hover:bg-stone-100'
-                }`}
-              >
-                <Building2 className="h-4 w-4 shrink-0 text-stone-700" />
-                <span>{isContractSigned ? 'الإشعار والعقد' : 'العقد الإجباري'}</span>
-              </button>
-
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-100 pt-4 lg:justify-end lg:border-t-0 lg:pt-0">
+            <div className="flex items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -1316,16 +1353,62 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
                 <UserPlus className="h-4 w-4 shrink-0" />
                 <span>عميل جديد</span>
               </button>
-            </div>
 
-            <button
-              type="button"
-              onClick={onLogout}
-              className="inline-flex h-10 items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 text-xs font-bold text-stone-600 transition hover:border-stone-300 hover:bg-stone-50 hover:text-stone-900"
-            >
-              <LogOut className="h-4 w-4 shrink-0" />
-              <span>خروج</span>
-            </button>
+              <details className="relative">
+                <summary className="inline-flex h-10 cursor-pointer list-none items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 text-xs font-bold text-stone-700 transition hover:border-stone-300 hover:bg-stone-50 [&::-webkit-details-marker]:hidden">
+                  <MoreHorizontal className="h-4 w-4 shrink-0" />
+                  <span>المزيد</span>
+                </summary>
+                <div className="absolute end-0 z-30 mt-2 w-60 rounded-2xl border border-stone-200 bg-white p-1.5 shadow-lg">
+                  <button
+                    type="button"
+                    onClick={() => void handleEnablePush()}
+                    disabled={enablingPush}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-bold text-stone-700 transition hover:bg-stone-50 disabled:opacity-50"
+                  >
+                    {enablingPush ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
+                    ) : (
+                      <BellRing className="h-4 w-4 shrink-0 text-emerald-700" />
+                    )}
+                    <span>تفعيل إشعارات الموبايل</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleOpenAddExpense}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+                  >
+                    <ShoppingBag className="h-4 w-4 shrink-0 text-stone-700" />
+                    <span>إضافة مصروف</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={openNoticeModal}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+                  >
+                    <Building2 className="h-4 w-4 shrink-0 text-stone-700" />
+                    <span>{isContractSigned ? 'الإشعار والعقد' : 'العقد الإجباري'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={playBookingAlertSound}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-bold text-stone-700 transition hover:bg-stone-50"
+                  >
+                    <Volume2 className="h-4 w-4 shrink-0 text-amber-600" />
+                    <span>تجربة الصوت</span>
+                  </button>
+                  <div className="my-1 border-t border-stone-100" />
+                  <button
+                    type="button"
+                    onClick={onLogout}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-start text-xs font-bold text-stone-600 transition hover:bg-stone-50"
+                  >
+                    <LogOut className="h-4 w-4 shrink-0" />
+                    <span>خروج</span>
+                  </button>
+                </div>
+              </details>
+            </div>
           </div>
         </div>
 
@@ -1345,7 +1428,7 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
         )}
       </header>
 
-      <nav aria-label="أقسام لوحة الإدارة" className="flex gap-1.5 overflow-x-auto rounded-2xl border border-stone-200 bg-stone-50/80 p-1.5">
+      <nav aria-label="أقسام لوحة الإدارة" className="flex flex-wrap gap-1.5 rounded-2xl border border-stone-200 bg-stone-50/80 p-1.5">
         {tabs.map((t) => {
           const active = tab === t.k;
           return (
@@ -1374,12 +1457,39 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
         })}
       </nav>
 
+      {(tab === 'overview' || tab === 'revenue') && (
+        <section className="flex flex-wrap items-center gap-2 rounded-2xl border border-stone-200 bg-white px-3 py-2.5">
+          <span className="text-[11px] font-bold text-stone-500">الشهر</span>
+          {lastSixMonthKeys().map((key) => {
+            const active = key === monthKey;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setMonthKey(key)}
+                className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                  active
+                    ? 'bg-stone-900 text-white'
+                    : 'border border-stone-200 bg-white text-stone-600 hover:border-stone-300 hover:text-stone-900'
+                }`}
+              >
+                {monthKeyLabel(key)}
+              </button>
+            );
+          })}
+          <span className="ms-auto text-[11px] font-bold text-stone-500">
+            كل الأرقام تحت للشهر المختار
+          </span>
+        </section>
+      )}
+
       <main className="min-w-0">
         {tab === 'overview' && (
           <Overview
             shopId={cleanShopId}
             customers={customers}
             refreshTick={refreshTick}
+            monthKey={monthKey}
             onGoSubs={() => setTab('subscriptions')}
             onGoRevenue={() => setTab('revenue')}
           />
@@ -1456,6 +1566,8 @@ export function AdminDashboard({ shopId, onLogout }: { shopId: string; onLogout:
             shopId={cleanShopId}
             customers={customers}
             refreshTick={refreshTick}
+            monthKey={monthKey}
+            onMonthChange={setMonthKey}
             onOpenAddExpense={handleOpenAddExpense}
             onMutated={bumpData}
           />
@@ -2887,12 +2999,14 @@ function Overview({
   shopId,
   customers,
   refreshTick,
+  monthKey,
   onGoSubs,
   onGoRevenue,
 }: {
   shopId: string;
   customers: Customer[];
   refreshTick: number;
+  monthKey: MonthKey;
   onGoSubs: () => void;
   onGoRevenue: () => void;
 }) {
@@ -2964,19 +3078,21 @@ function Overview({
     };
   }, [customers, shopId, refreshTick]);
 
-  const totalCollectedDisplay = snapshot ? snapshot.totalCollected : financial?.totalRevenue ?? 0;
-  const companyFeesDisplay = snapshot ? snapshot.totalCompanyFees : financial?.companyFee ?? 0;
-  const netBeforeExpensesDisplay = snapshot ? snapshot.netBeforeExpenses : financial?.netRevenue ?? 0;
-  const expensesDisplay = snapshot ? snapshot.totalExpenses : 0;
-  const finalProfitDisplay = snapshot ? snapshot.finalNetProfit : netBeforeExpensesDisplay - expensesDisplay;
-  const actualVisitsDisplay = snapshot ? snapshot.actualVisitsCount : stats.totalVisits;
-  const soldPackagesDisplay = snapshot ? snapshot.packageSalesCount : 0;
+  const monthTotals = monthTotalsFrom(snapshot, monthKey);
+  const totalCollectedDisplay = monthTotals.collected;
+  const companyFeesDisplay = monthTotals.fees;
+  const netBeforeExpensesDisplay = monthTotals.netBeforeExpenses;
+  const expensesDisplay = monthTotals.expenses;
+  const finalProfitDisplay = monthTotals.netAfterExpenses;
+  const actualVisitsDisplay = monthTotals.visitsCount;
+  const soldPackagesDisplay = monthTotals.packagesCount;
+  const yearCollectedDisplay = snapshot ? snapshot.totalCollected : financial?.totalRevenue ?? 0;
 
   const operationalCards = [
     { label: 'إجمالي العملاء', value: stats.totalCustomers, icon: Users },
     { label: 'اشتراكات نشطة', value: stats.activeSubs, icon: CheckCircle2 },
-    { label: 'الزيارات الفعلية', value: actualVisitsDisplay, icon: Scissors },
-    { label: 'الباقات والاشتراكات المباعة', value: soldPackagesDisplay, icon: Layers },
+    { label: 'زيارات الشهر', value: actualVisitsDisplay, icon: Scissors },
+    { label: 'باقات مبيعة في الشهر', value: soldPackagesDisplay, icon: Layers },
   ];
 
   const primarySummaryCards = [
@@ -3029,8 +3145,12 @@ function Overview({
       <section className="card overflow-hidden">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-stone-200 bg-stone-50/50 px-5 py-4">
           <div>
-            <h2 className="font-display text-base font-extrabold text-stone-900">الملخص المالي والتشغيلي</h2>
-            <p className="mt-0.5 text-xs text-stone-500">التحصيل، رسوم الشركة، مصروفات المحل، وربح المحل النهائي</p>
+            <h2 className="font-display text-base font-extrabold text-stone-900">
+              الملخص المالي والتشغيلي · {monthKeyLabel(monthKey)}
+            </h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              التحصيل، رسوم الشركة، مصروفات المحل، وربح المحل النهائي للشهر المختار
+            </p>
           </div>
           <div className="flex items-center gap-2">
             <button
@@ -3071,8 +3191,14 @@ function Overview({
           </div>
         )}
 
-        <div className="border-t border-stone-200 bg-stone-50 px-5 py-3 text-[11px] leading-relaxed text-stone-600">
-          المعادلة المالية: إجمالي التحصيل − رسوم الشركة ({formatPrice(COMPANY_FEE_PER_VISIT)}/حلاقة) = صافي المحل (قبل المصروفات) − مصروفات المحل = ربح المحل النهائي.
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-stone-200 bg-stone-50 px-5 py-3 text-[11px] leading-relaxed text-stone-600">
+          <span>
+            المعادلة المالية: إجمالي التحصيل − رسوم الشركة ({formatPrice(COMPANY_FEE_PER_VISIT)}/حلاقة) = صافي المحل (قبل المصروفات) − مصروفات المحل = ربح المحل النهائي.
+          </span>
+          <span className="font-bold text-stone-700">
+            الإجمالي من أول السنة: {formatPrice(yearCollectedDisplay)} · اليوم: محصل{' '}
+            {formatPrice(snapshot?.todayCollected ?? 0)} · مصروف {formatPrice(snapshot?.todayExpenses ?? 0)}
+          </span>
         </div>
       </section>
 
@@ -3795,12 +3921,16 @@ function RevenueTab({
   shopId,
   customers,
   refreshTick,
+  monthKey,
+  onMonthChange,
   onOpenAddExpense,
   onMutated,
 }: {
   shopId: string;
   customers: Customer[];
   refreshTick: number;
+  monthKey: MonthKey;
+  onMonthChange: (key: MonthKey) => void;
   onOpenAddExpense: () => void;
   onMutated: () => void;
 }) {
@@ -3986,7 +4116,7 @@ function RevenueTab({
 
       return {
         key,
-        label: monthDate.toLocaleDateString('ar-EG', { month: 'long' }),
+        label: monthDate.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' }),
         shortLabel: monthDate.toLocaleDateString('ar-EG', { month: 'short' }),
         collected,
         fees,
@@ -4126,73 +4256,69 @@ function RevenueTab({
     );
   }
 
-  return (
-    <div className="space-y-8">
-      <section className="grid gap-4 sm:grid-cols-2">
-        <div className="card p-5">
-          <p className="text-xs font-bold text-stone-500">ملخص اليوم</p>
-          <p className="mt-2 font-display text-2xl font-extrabold text-stone-900">
-            محصل: {formatPrice(snapshot?.todayCollected ?? 0)}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-3 text-xs font-bold">
-            <span className="text-stone-600">رسوم الشركة: {formatPrice(snapshot?.todayFees ?? 0)}</span>
-            <span className="text-stone-800">صافي المحل: {formatPrice(snapshot?.todayNetBeforeExpenses ?? 0)}</span>
-            <span className="text-red-700">مصروفات اليوم: {formatPrice(snapshot?.todayExpenses ?? 0)}</span>
-            <span className="text-emerald-700">ربح المحل النهائي: {formatPrice(snapshot?.todayFinalNet ?? 0)}</span>
-          </div>
-        </div>
+  const monthTotals = monthTotalsFrom(snapshot, monthKey);
+  const selectedMonthIdx = monthlyReport.findIndex((month) => month.key === monthKey);
+  const previousMonthNet = selectedMonthIdx > 0 ? monthlyReport[selectedMonthIdx - 1].netAfterExpenses : null;
+  const [monthYear, monthIndex] = monthKey.split('-').map(Number);
+  const monthExpenseRows = expenses.filter((expense) => {
+    const date = new Date(expense.expense_date);
+    return date.getFullYear() === monthYear && date.getMonth() === monthIndex;
+  });
 
-        <div className="card p-5">
-          <p className="text-xs font-bold text-stone-500">ملخص الشهر الحالي ومقارنته بالشهر السابق</p>
-          <p className="mt-2 font-display text-2xl font-extrabold text-stone-900">
-            محصل الشهر: {formatPrice(snapshot?.thisMonthCollected ?? 0)}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-3 text-xs font-bold">
-            <span className="text-stone-600">رسوم الشركة: {formatPrice(snapshot?.thisMonthFees ?? 0)}</span>
-            <span className="text-red-700">مصروفات الشهر: {formatPrice(snapshot?.thisMonthExpenses ?? 0)}</span>
-            <span className="text-emerald-700">ربح المحل النهائي: {formatPrice(snapshot?.thisMonthFinalNet ?? 0)}</span>
-            <span className="text-stone-500">الشهر السابق: {formatPrice(snapshot?.lastMonthFinalNet ?? 0)}</span>
+  return (
+    <div className="space-y-6">
+      <section className="card p-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-bold text-stone-500">تحصيل {monthKeyLabel(monthKey)}</p>
+            <p className="mt-1 font-display text-3xl font-extrabold text-stone-900">
+              {formatPrice(monthTotals.collected)}
+            </p>
+            <p className="mt-1 text-xs text-stone-500">
+              {monthTotals.operations} عملية · باقات {formatPrice(monthTotals.packages)} · حلاقات{' '}
+              {formatPrice(monthTotals.regular)}
+              {monthTotals.extras > 0 ? ` · خدمات إضافية ${formatPrice(monthTotals.extras)}` : ''}
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="rounded-xl bg-stone-50 px-3 py-2">
+              <p className="text-[11px] font-bold text-stone-500">رسوم الشركة</p>
+              <p className="mt-0.5 text-sm font-extrabold text-stone-800">{formatPrice(monthTotals.fees)}</p>
+            </div>
+            <div className="rounded-xl bg-stone-50 px-3 py-2">
+              <p className="text-[11px] font-bold text-stone-500">مصروفات الشهر</p>
+              <p className="mt-0.5 text-sm font-extrabold text-red-700">{formatPrice(monthTotals.expenses)}</p>
+            </div>
+            <div className="rounded-xl bg-emerald-50 px-3 py-2">
+              <p className="text-[11px] font-bold text-emerald-800">ربح الشهر النهائي</p>
+              <p className="mt-0.5 text-sm font-extrabold text-emerald-800">
+                {formatPrice(monthTotals.netAfterExpenses)}
+              </p>
+            </div>
           </div>
         </div>
+        <p className="mt-3 border-t border-stone-100 pt-2 text-[11px] font-bold text-stone-500">
+          اليوم: محصل {formatPrice(snapshot?.todayCollected ?? 0)} · مصروف {formatPrice(snapshot?.todayExpenses ?? 0)} · صافي{' '}
+          {formatPrice(snapshot?.todayFinalNet ?? 0)}
+          <span className="mx-2 text-stone-300">|</span>
+          الإجمالي من أول السنة: {formatPrice(snapshot?.totalCollected ?? stats?.totalRevenue ?? 0)}
+        </p>
       </section>
 
-      <section className="space-y-4">
-        <div className="grid gap-4 sm:grid-cols-3">
-          <div className="card p-5">
-            <p className="text-xs font-bold text-stone-500">من الحلاقات العادية</p>
-            <p className="mt-2 font-display text-2xl font-extrabold text-stone-900">
-              {formatPrice(snapshot?.regularPaidRevenue ?? stats.revenueFromPaid)}
-            </p>
+      <section className="card p-5">
+        <h3 className="mb-3 font-display text-sm font-extrabold text-stone-900">زيارات {monthKeyLabel(monthKey)}</h3>
+        <div className="grid grid-cols-3 divide-x divide-x-reverse divide-stone-200 text-center">
+          <div className="px-2">
+            <p className="font-display text-2xl font-extrabold text-stone-900">{monthTotals.visitsCount}</p>
+            <p className="mt-1 text-xs font-bold text-stone-500">إجمالي الزيارات</p>
           </div>
-          <div className="card p-5">
-            <p className="text-xs font-bold text-stone-500">من الاشتراكات والباقات</p>
-            <p className="mt-2 font-display text-2xl font-extrabold text-stone-900">
-              {formatPrice(snapshot?.packageSalesRevenue ?? stats.revenueFromSubscriptions)}
-            </p>
+          <div className="px-2">
+            <p className="font-display text-2xl font-extrabold text-emerald-700">{monthTotals.subscriptionVisits}</p>
+            <p className="mt-1 text-xs font-bold text-stone-500">بالاشتراك (0 رسوم إضافية)</p>
           </div>
-          <div className="card p-5">
-            <p className="text-xs font-bold text-stone-500">إجمالي التحصيل</p>
-            <p className="mt-2 font-display text-2xl font-extrabold text-stone-900">
-              {formatPrice(snapshot?.totalCollected ?? stats.totalRevenue)}
-            </p>
-          </div>
-        </div>
-
-        <div className="card p-5">
-          <h3 className="mb-4 font-display text-base font-extrabold text-stone-900">تفصيل الزيارات والرسوم</h3>
-          <div className="grid grid-cols-3 divide-x divide-x-reverse divide-stone-200 text-center">
-            <div className="px-2">
-              <p className="font-display text-2xl font-extrabold text-stone-900">{stats.totalVisits}</p>
-              <p className="mt-1 text-xs font-bold text-stone-500">إجمالي الزيارات</p>
-            </div>
-            <div className="px-2">
-              <p className="font-display text-2xl font-extrabold text-emerald-700">{stats.subscriptionVisits}</p>
-              <p className="mt-1 text-xs font-bold text-stone-500">بالاشتراك (0 رسوم إضافية)</p>
-            </div>
-            <div className="px-2">
-              <p className="font-display text-2xl font-extrabold text-stone-900">{stats.paidVisits}</p>
-              <p className="mt-1 text-xs font-bold text-stone-500">حلاقة عادية</p>
-            </div>
+          <div className="px-2">
+            <p className="font-display text-2xl font-extrabold text-stone-900">{monthTotals.paidVisits}</p>
+            <p className="mt-1 text-xs font-bold text-stone-500">حلاقة عادية</p>
           </div>
         </div>
       </section>
@@ -4200,50 +4326,44 @@ function RevenueTab({
       <section className="card overflow-hidden">
         <div className="p-5">
           <div className="mb-4 flex items-center gap-2.5">
-            <div className="grid h-10 w-14 place-items-center rounded-xl bg-stone-900 px-1.5">
-              <UlmiWordmark variant="dark" size="sm" />
+            <div className="grid h-10 w-10 place-items-center rounded-xl bg-stone-900 text-white">
+              <Wallet className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="flex items-center gap-1.5 font-display text-base font-extrabold text-stone-900">
-                <span>رسوم</span>
-                <UlmiWordmark variant="light" size="sm" />
-                <span>ومصروفات المحل</span>
-              </h3>
+              <h3 className="font-display text-base font-extrabold text-stone-900">رسوم الشركة ومصروفات المحل</h3>
               <p className="text-xs text-stone-500">
-                حلاقة عادية: {formatPrice(COMPANY_FEE_PER_VISIT)} · تُخصم رسوم الشركة ثم مصروفات المحل من إجمالي التحصيل
+                حلاقة عادية: {formatPrice(COMPANY_FEE_PER_VISIT)} · تُخصم رسوم الشركة ثم مصروفات المحل من تحصيل الشهر
               </p>
             </div>
           </div>
 
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
-              <span className="text-xs font-bold text-stone-600">
-                رسوم الشركة المستحقة (شهر {new Date().toLocaleDateString('ar-EG', { month: 'long' })})
-              </span>
-              <span className="font-bold text-stone-900">{formatPrice(snapshot?.thisMonthFees ?? 0)}</span>
+              <span className="text-xs font-bold text-stone-600">رسوم الشركة المستحقة</span>
+              <span className="font-bold text-stone-900">{formatPrice(monthTotals.fees)}</span>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-stone-200 bg-stone-50 px-4 py-3">
               <span className="text-xs font-bold text-stone-600">صافي المحل (قبل المصروفات)</span>
-              <span className="font-bold text-stone-900">{formatPrice(snapshot?.netBeforeExpenses ?? stats.netRevenue)}</span>
+              <span className="font-bold text-stone-900">{formatPrice(monthTotals.netBeforeExpenses)}</span>
             </div>
             <div className="flex items-center justify-between rounded-xl border border-red-200 bg-red-50/50 px-4 py-3">
-              <span className="text-xs font-bold text-red-800">إجمالي مصروفات المحل</span>
-              <span className="font-bold text-red-700">− {formatPrice(snapshot?.totalExpenses ?? 0)}</span>
+              <span className="text-xs font-bold text-red-800">مصروفات الشهر</span>
+              <span className="font-bold text-red-700">− {formatPrice(monthTotals.expenses)}</span>
             </div>
           </div>
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-stone-50/80 px-5 py-4">
           <div>
-            <p className="font-bold text-stone-900">ربح المحل النهائي (بعد رسوم الشركة ومصروفات المحل)</p>
-            <p className="text-xs text-stone-500">إجمالي التحصيل − رسوم الشركة − مصروفات المحل</p>
+            <p className="font-bold text-stone-900">ربح المحل النهائي · {monthKeyLabel(monthKey)}</p>
+            <p className="text-xs text-stone-500">تحصيل الشهر − رسوم الشركة − مصروفات الشهر</p>
           </div>
           <p
             className={`font-display text-2xl font-extrabold ${
-              (snapshot?.finalNetProfit ?? stats.netRevenue) >= 0 ? 'text-emerald-700' : 'text-red-700'
+              monthTotals.netAfterExpenses >= 0 ? 'text-emerald-700' : 'text-red-700'
             }`}
           >
-            {formatPrice(snapshot?.finalNetProfit ?? stats.netRevenue)}
+            {formatPrice(monthTotals.netAfterExpenses)}
           </p>
         </div>
       </section>
@@ -4266,24 +4386,20 @@ function RevenueTab({
           </button>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-            <p className="text-xs font-bold text-stone-500">مصروفات اليوم</p>
-            <p className="mt-1 text-lg font-extrabold text-stone-900">{formatPrice(snapshot?.todayExpenses ?? 0)}</p>
-          </div>
-          <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-            <p className="text-xs font-bold text-stone-500">مصروفات هذا الشهر</p>
-            <p className="mt-1 text-lg font-extrabold text-red-700">{formatPrice(snapshot?.thisMonthExpenses ?? 0)}</p>
-          </div>
-          <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-            <p className="text-xs font-bold text-stone-500">إجمالي المصروفات</p>
-            <p className="mt-1 text-lg font-extrabold text-stone-900">{formatPrice(snapshot?.totalExpenses ?? 0)}</p>
-          </div>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-xl bg-stone-50 px-4 py-2.5 text-xs font-bold text-stone-600">
+          <span>
+            مصروفات {monthKeyLabel(monthKey)}:{' '}
+            <span className="text-red-700">{formatPrice(monthTotals.expenses)}</span>
+          </span>
+          <span className="text-stone-400">·</span>
+          <span>اليوم: {formatPrice(snapshot?.todayExpenses ?? 0)}</span>
+          <span className="text-stone-400">·</span>
+          <span>الإجمالي من أول السنة: {formatPrice(snapshot?.totalExpenses ?? 0)}</span>
         </div>
 
-        {expenses.length === 0 ? (
+        {monthExpenseRows.length === 0 ? (
           <div className="rounded-xl border border-dashed border-stone-300 p-6 text-center text-xs text-stone-500">
-            لا توجد مصروفات مسجلة بعد. اضغط على «إضافة مصروف جديد» لتسجيل شراء مناديل أو فوط أو أمواس.
+            مفيش مصروفات مسجلة في {monthKeyLabel(monthKey)}. اختار شهر تاني من فوق، أو اضغط «إضافة مصروف جديد».
           </div>
         ) : (
           <div className="overflow-x-auto rounded-xl border border-stone-200">
@@ -4299,7 +4415,7 @@ function RevenueTab({
                 </tr>
               </thead>
               <tbody>
-                {expenses.map((exp) => (
+                {monthExpenseRows.map((exp) => (
                   <tr key={exp.id} className="border-t border-stone-100">
                     <td className="whitespace-nowrap p-3 text-xs text-stone-600">{formatDate(exp.expense_date)}</td>
                     <td className="p-3 font-bold text-stone-900">{exp.title}</td>
@@ -4342,17 +4458,18 @@ function RevenueTab({
 
         <div className="grid gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
-            <p className="text-xs font-bold text-stone-500">مبيعات الباقات</p>
-            <p className="mt-1 text-lg font-extrabold text-stone-900">{formatPrice(packageSalesRevenue)}</p>
+            <p className="text-xs font-bold text-stone-500">مبيعات الباقات · {monthKeyLabel(monthKey)}</p>
+            <p className="mt-1 text-lg font-extrabold text-stone-900">{formatPrice(monthTotals.packages)}</p>
           </div>
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
             <p className="text-xs font-bold text-stone-500">الخدمات الإضافية (0 رسوم شركة)</p>
-            <p className="mt-1 text-lg font-extrabold text-emerald-700">{formatPrice(additionalServicesRevenue)}</p>
+            <p className="mt-1 text-lg font-extrabold text-emerald-700">{formatPrice(monthTotals.extras)}</p>
           </div>
           <div className="rounded-xl border border-stone-200 bg-stone-50/60 p-3.5">
-            <p className="text-xs font-bold text-stone-500">ربح المحل النهائي (هذا الشهر مقابل السابق)</p>
+            <p className="text-xs font-bold text-stone-500">ربح المحل النهائي (الشهر المختار مقابل السابق)</p>
             <p className="mt-1 text-sm font-extrabold text-stone-900">
-              {formatPrice(snapshot?.thisMonthFinalNet ?? 0)} مقابل {formatPrice(snapshot?.lastMonthFinalNet ?? 0)}
+              {formatPrice(monthTotals.netAfterExpenses)}
+              {previousMonthNet !== null ? ` مقابل ${formatPrice(previousMonthNet)}` : ''}
             </p>
           </div>
         </div>
@@ -4477,7 +4594,7 @@ function RevenueTab({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Calendar className="h-4 w-4 text-stone-700" />
-              <h4 className="text-xs font-extrabold text-stone-900">ملخص آخر 6 أشهر (اضغط على الشهر للتفاصيل)</h4>
+              <h4 className="text-xs font-extrabold text-stone-900">ملخص آخر 6 أشهر (اضغط على الشهر لعرضه فوق)</h4>
             </div>
             <span className="rounded-full border border-stone-200 bg-white px-2.5 py-0.5 text-[10px] font-bold text-stone-600">
               شبكة الشهور
@@ -4486,13 +4603,16 @@ function RevenueTab({
 
           <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
             {monthlyReport.map((month) => {
-              const isSelected = expandedMonthKey === month.key;
+              const isSelected = monthKey === month.key;
               const hasActivity = month.details.length > 0 || month.collected > 0 || month.monthExpenses > 0;
               return (
                 <button
                   key={month.key}
                   type="button"
-                  onClick={() => setExpandedMonthKey(isSelected ? null : month.key)}
+                  onClick={() => {
+                    onMonthChange(month.key);
+                    setExpandedMonthKey(isSelected ? null : month.key);
+                  }}
                   className={`flex flex-col justify-between rounded-xl border p-3 text-right transition ${
                     isSelected
                       ? 'border-stone-900 bg-stone-900 text-white shadow-xs'
